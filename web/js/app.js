@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '13';
+  var VERSION = '14';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -265,7 +265,7 @@
   function setCompare(on) {
     state.compare = !!on;
     els.compareUI.hidden = !on;
-    if (on && state.split >= 0.995) { state.split = 0.55; }
+    if (on && (state.split >= 0.995 || state.split <= 0.02)) { state.split = 0.5; }
     if (renderer) { renderer.setSplit(on, state.split); }
     els.compare.classList.toggle('is-on', on);
     els.cmpLabel.textContent = on ? '전체 보기' : '원본 비교';
@@ -483,7 +483,7 @@
     var meta = '1080px까지 무료. 원본 화질은 언락.';
     if (s && s.kind === 'image') {
       var long = Math.max(s.width, s.height);
-      meta = s.width + '×' + s.height + ' · ' + (state.premium ? '원본 화질 저장 가능' : (long > FREE_MAX_SIDE ? '원본은 ' + PRO_MAX_SIDE + 'px까지' : '원본 화질 저장 가능'));
+      meta = s.width + '×' + s.height + ', ' + (state.premium ? '원본 화질 저장 가능' : (long > FREE_MAX_SIDE ? '원본은 ' + PRO_MAX_SIDE + 'px까지' : '원본 화질 저장 가능'));
     } else if (s && (s.kind === 'video')) {
       meta = state.premium ? '영상 저장 가능' : '영상 저장은 언락 후';
     } else if (s && s.kind === 'camera') {
@@ -630,7 +630,7 @@
       : '<video src="' + url + '" playsinline muted loop autoplay></video>';
     var size = file.size > 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.round(file.size / 1024) + ' KB';
     els.resultName.textContent = kind === 'image' ? '사진 저장 준비' : '영상 저장 준비';
-    els.resultInfo.textContent = (w && h ? w + '×' + h + ' · ' : '') + size;
+    els.resultInfo.textContent = (w && h ? w + '×' + h + ', ' : '') + size;
     els.result.hidden = false;
     els.resultShare.onclick = sharePending;
     els.resultSave.onclick = downloadPending;
@@ -777,8 +777,8 @@
     els.cmpLine.addEventListener('pointerup', function () { dragging = false; });
     els.cmpLine.addEventListener('keydown', function (e) {
       var step = e.shiftKey ? 0.1 : 0.04;
-      if (e.key === 'ArrowLeft') { setCompare(true); setSplit(state.split + step); e.preventDefault(); }
-      else if (e.key === 'ArrowRight') { setCompare(true); setSplit(state.split - step); e.preventDefault(); }
+      if (e.key === 'ArrowLeft') { setCompare(true); setSplit(state.split - step); e.preventDefault(); }
+      else if (e.key === 'ArrowRight') { setCompare(true); setSplit(state.split + step); e.preventDefault(); }
       else if (e.key === 'Home') { setCompare(true); setSplit(1); e.preventDefault(); }
       else if (e.key === 'End') { setCompare(true); setSplit(0); e.preventDefault(); }
     });
@@ -859,7 +859,7 @@
     });
     Array.prototype.forEach.call(document.querySelectorAll('.pay-link'), function (b) {
       b.addEventListener('click', function () {
-        els.payMsg.textContent = '카카오페이 · 네이버페이 · 카드 연결을 준비 중입니다.';
+        els.payMsg.textContent = '카카오페이, 네이버페이, 카드 연결을 준비 중입니다.';
         els.payMsg.classList.remove('ok');
       });
     });

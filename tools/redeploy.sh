@@ -17,3 +17,7 @@ commit="$(git commit-tree "$tree" -m "Deploy v${N}")"
 git push -q origin "$commit:refs/heads/gh-pages" --force
 rm -f "$tmp_index"
 echo "deployed v${N}"
+for i in $(seq 1 30); do
+  if curl -s "https://jdnfree.github.io/soy-card/index.html" | grep -q "?v=${N}"; then echo "live v${N}"; break; fi
+  sleep 4
+done
