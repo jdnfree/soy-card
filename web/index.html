@@ -10,11 +10,11 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <!-- LUT atlases start downloading before the manifest is parsed, so the first
      preset is ready as soon as the shader is. -->
-<link rel="preload" as="image" href="luts/dark-moody.png?v=8">
-<link rel="preload" as="image" href="luts/rich-black.png?v=8">
-<link rel="preload" as="image" href="luts/warm-espresso.png?v=8">
-<link rel="preload" as="image" href="luts/film-matte.png?v=8">
-<link rel="stylesheet" href="css/app.css?v=8">
+<link rel="preload" as="image" href="luts/dark-moody.png?v=9">
+<link rel="preload" as="image" href="luts/rich-black.png?v=9">
+<link rel="preload" as="image" href="luts/warm-espresso.png?v=9">
+<link rel="preload" as="image" href="luts/film-matte.png?v=9">
+<link rel="stylesheet" href="css/app.css?v=9">
 </head>
 <body>
 <div id="app">
@@ -34,7 +34,7 @@
   <header class="top">
     <button id="btnCompare" class="ghost" type="button">원본</button>
     <div class="brand">DARK MOODY</div>
-    <button id="btnInfo" class="ghost" type="button">정보</button>
+    <span class="ghost" aria-hidden="true"></span>
   </header>
 
   <div id="recBadge" class="rec" hidden>
@@ -73,16 +73,6 @@
     </div>
   </div>
 
-  <div id="info" class="sheet" hidden>
-    <div class="sheet-panel info-panel">
-      <p class="info-title">Dark Moody Camera</p>
-      <p class="info-body">editalacademy.com의 Dark Moody 프리셋을 역설계한 33x33x33 3D LUT입니다. 원본 대비 픽셀 오차 1.1%.</p>
-      <p class="info-body">카메라는 FHD, 무음 캡처. 영상 모드에서는 필터가 입혀진 채로 녹화됩니다.</p>
-      <p class="info-body dim">iPhone은 HTTPS에서만 카메라를 엽니다.</p>
-      <button class="sheet-item" data-action="close-info" type="button">닫기</button>
-    </div>
-  </div>
-
   <div id="result" class="sheet" hidden>
     <div class="sheet-panel result-panel">
       <div class="result-head">
@@ -102,7 +92,7 @@
 
   <input id="fileInput" type="file" accept="image/*,video/*" hidden>
 </div>
-<script src="js/lut-renderer.js?v=8"></script>
-<script src="js/app.js?v=8"></script>
+<script src="js/lut-renderer.js?v=9"></script>
+<script src="js/app.js?v=9"></script>
 </body>
 </html>

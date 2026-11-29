@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '8';
+  var VERSION = '9';
 
   // Diagnostics: keeps a short list of runtime failures so the page can be
   // health-checked without a console (window.__errors.length === 0 means clean).
@@ -24,9 +24,7 @@
     flip: $('#btnFlip'),
     library: $('#btnLibrary'),
     compare: $('#btnCompare'),
-    info: $('#btnInfo'),
     sheet: $('#sheet'),
-    infoSheet: $('#info'),
     fileInput: $('#fileInput'),
     toast: $('#toast'),
     recBadge: $('#recBadge'),
@@ -737,8 +735,6 @@
     els.emptyCamera.addEventListener('click', function () { openCamera(state.facing); });
     els.emptyFile.addEventListener('click', function () { els.fileInput.click(); });
 
-    els.info.addEventListener('click', function () { els.infoSheet.hidden = false; });
-
     els.sheet.addEventListener('click', function (event) {
       var button = event.target.closest('[data-action]');
       if (!button) {
@@ -749,12 +745,6 @@
       els.sheet.hidden = true;
       if (action === 'camera') { openCamera(state.facing); }
       else if (action === 'file') { els.fileInput.click(); }
-    });
-
-    els.infoSheet.addEventListener('click', function (event) {
-      if (event.target === els.infoSheet || event.target.closest('[data-action="close-info"]')) {
-        els.infoSheet.hidden = true;
-      }
     });
 
     els.fileInput.addEventListener('change', function () {
