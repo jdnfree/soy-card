@@ -89,6 +89,8 @@ body { overflow: hidden; }
   letter-spacing: 0.04em;
 }
 
+.rec[hidden] { display: none; }
+
 .rec-dot {
   width: 6px;
   height: 6px;
