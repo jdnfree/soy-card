@@ -11,5 +11,11 @@
 </head>
 <body>
 <iframe id="phone" src="index.html" allow="camera; microphone" title="Dark Moody at 390x844"></iframe>
+<script>
+  // load the app fresh on every preview so a cached copy never masks a change
+  var phone = document.getElementById('phone');
+  phone.removeAttribute('src');
+  phone.src = 'index.html?_=' + Date.now();
+</script>
 </body>
 </html>
