@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '11';
+  var VERSION = '12';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;

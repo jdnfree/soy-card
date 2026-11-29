@@ -14,7 +14,7 @@
   var w = +(p.get('w') || 390), h = +(p.get('h') || 844);
   var f = document.getElementById('f');
   f.width = w; f.height = h;
-  f.src = './index.html';
+  f.src = './index.html?f=' + (p.get('t') || Date.now());
   document.getElementById('lab').textContent = w + '×' + h + (p.get('label') ? ' ' + p.get('label') : '');
 </script>
 </body></html>
