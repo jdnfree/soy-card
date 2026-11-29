@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '29';
+  var VERSION = '30';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -19,6 +19,15 @@
   window.addEventListener('unhandledrejection', function (e) { window.__errors.push('rejection: ' + String(e.reason)); });
 
   var $ = function (s) { return document.querySelector(s); };
+  var T = function (k, v) { return window.I18N ? window.I18N.t(k, v) : k; };
+  var isEn = function () { return window.I18N && window.I18N.lang === 'en'; };
+  function presetName(p) { return isEn() && p.en ? p.en : p.ko; }
+  function presetNote(p) { return isEn() && p.en_note ? p.en_note : p.note; }
+  function catLabel(id) {
+    var c = state.cats.filter(function (x) { return x.id === id; })[0];
+    if (!c) { return id === 'featured' ? (isEn() ? 'Featured' : '추천') : id; }
+    return isEn() && c.label_en ? c.label_en : c.label;
+  }
 
   var els = {
     app: $('#app'),
@@ -47,7 +56,7 @@
     result: $('#result'), resultPreview: $('#resultPreview'), resultName: $('#resultName'),
     resultInfo: $('#resultInfo'), resultShare: $('#resultShare'), resultSave: $('#resultSave'),
     resultClose: $('#resultClose'),
-    railCount: $('#railCount')
+    railCount: $('#railCount'), btnLang: $('#btnLang')
   };
 
   var state = {
@@ -176,7 +185,7 @@
     var counts = {};
     state.presets.forEach(function (p) { counts[p.cat] = (counts[p.cat] || 0) + 1; });
 
-    var entries = [{ id: 'featured', label: '추천' }].concat(state.cats.filter(function (c) { return c.id !== 'all'; }));
+    var entries = [{ id: 'featured', label: isEn() ? 'Featured' : '추천' }].concat(state.cats.filter(function (c) { return c.id !== 'all'; }));
 
     entries.forEach(function (c) {
       [els.chips, els.railChips].forEach(function (host) {
@@ -184,7 +193,7 @@
         var chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'chip' + (c.id === state.cat ? ' on' : '');
-        chip.textContent = c.label;
+        chip.textContent = c.id === 'featured' ? c.label : catLabel(c.id);
         chip.setAttribute('role', 'tab');
         chip.setAttribute('aria-selected', c.id === state.cat ? 'true' : 'false');
         chip.dataset.cat = c.id;
@@ -217,7 +226,7 @@
       b.setAttribute('aria-selected', p.id === state.activeId ? 'true' : 'false');
       b.dataset.id = p.id;
       b.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" src="' + p.thumb + '?v=' + VERSION + '" alt=""></span>' +
-                    '<span class="pname">' + p.ko + '</span>';
+                    '<span class="pname">' + presetName(p) + '</span>';
       b.addEventListener('click', function () { selectPreset(p.id, true); });
       els.presets.appendChild(b);
 
@@ -229,7 +238,7 @@
         g.setAttribute('aria-selected', p.id === state.activeId ? 'true' : 'false');
         g.dataset.id = p.id;
         g.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" src="' + p.thumb + '?v=' + VERSION + '" alt=""></span>' +
-                      '<span class="pname">' + p.ko + '</span>';
+                      '<span class="pname">' + presetName(p) + '</span>';
         g.addEventListener('click', function () { selectPreset(p.id, true); });
         els.presetGrid.appendChild(g);
       }
@@ -277,10 +286,9 @@
     if (!p) { return; }
     state.activeId = id;
     state.index = state.presets.indexOf(p);
-    els.presetName.textContent = p.ko;
-    els.presetNote.textContent = p.note;
-    var cat = state.cats.filter(function (c) { return c.id === p.cat; })[0];
-    els.presetCat.textContent = cat ? cat.label : '';
+    els.presetName.textContent = presetName(p);
+    els.presetNote.textContent = presetNote(p);
+    els.presetCat.textContent = catLabel(p.cat);
     markPreset();
 
     var img = await ensureLut(id).catch(function () { return null; });
@@ -351,7 +359,7 @@
     if (on && (state.split >= 0.995 || state.split <= 0.02)) { state.split = 0.5; }
     if (renderer) { renderer.setSplit(on, state.split); }
     els.compare.classList.toggle('is-on', on);
-    els.cmpLabel.textContent = on ? '전체 보기' : '원본 비교';
+    els.cmpLabel.textContent = on ? T('panel.compareOff') : T('panel.compare');
     paintSplit();
     requestRender();
   }
@@ -449,10 +457,10 @@
     cleanPreviousSource();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       cameraBusy = false;
-      cameraFailure('카메라를 열 수 없습니다', '브라우저에서 사진을 불러와 필터를 적용할 수 있습니다.', '이 브라우저에서는 카메라를 열 수 없습니다');
+      cameraFailure(T('cam.fail'), T('cam.failBody'), T('cam.noSupport'));
       return;
     }
-    if (!state.source) { showEmpty('카메라를 켜는 중', '권한을 허용해 주세요.', true); }
+    if (!state.source) { showEmpty(T('cam.opening'), T('cam.openingBody'), true); }
     try {
       var stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: wanted }, width: { ideal: 1920 }, height: { ideal: 1080 } },
@@ -471,13 +479,13 @@
     } catch (error) {
       var name = error && error.name ? error.name : '';
       if (name === 'NotAllowedError' || name === 'SecurityError') {
-        cameraFailure('카메라 권한이 필요합니다', '주소창의 카메라 아이콘에서 허용으로 바꾸거나, 사진을 불러와 주세요.', '카메라 권한이 거부되었습니다');
+        cameraFailure(T('cam.denied'), T('cam.deniedBody'), T('cam.deniedToast'));
       } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-        cameraFailure('카메라를 찾지 못했습니다', '사진을 불러와서 편집할 수 있습니다.', '카메라를 찾지 못했습니다');
+        cameraFailure(T('cam.none'), T('cam.noneBody'), T('cam.none'));
       } else if (name === 'NotReadableError') {
-        cameraFailure('카메라를 쓸 수 없습니다', '다른 앱이 카메라를 쓰고 있는지 확인해 주세요.', '카메라를 사용할 수 없습니다');
+        cameraFailure(T('cam.busy'), T('cam.busyBody'), T('cam.busy'));
       } else {
-        cameraFailure('카메라를 열 수 없습니다', '사진을 불러와서 편집할 수 있습니다.', '카메라를 열 수 없습니다');
+        cameraFailure(T('cam.fail'), T('cam.failBody'), T('cam.fail'));
       }
     } finally {
       cameraBusy = false;
@@ -506,7 +514,7 @@
     img.decoding = 'async';
     img.src = url;
     try { await img.decode(); }
-    catch (e) { URL.revokeObjectURL(url); toast('이 사진은 열 수 없습니다', 3000); return; }
+    catch (e) { URL.revokeObjectURL(url); toast(T('toast.openFail'), 3000); return; }
     cleanPreviousSource();
     state.objectURL = url;
     if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
@@ -531,10 +539,10 @@
       if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
       setSource({ kind: 'video', el: video, label: '불러온 영상' });
       if (state.mode === 'photo') { video.pause(); if (video.duration > 0.15) { video.currentTime = 0.1; } }
-      else { video.play().catch(function () { toast('화면을 눌러 재생하세요'); }); }
+      else { video.play().catch(function () { toast(T('toast.tapPlay')); }); }
       updateSaveMeta();
     });
-    video.addEventListener('error', function () { toast('이 영상은 브라우저에서 열 수 없습니다', 3000); });
+    video.addEventListener('error', function () { toast(T('toast.videoFail'), 3000); });
     ['play', 'pause', 'ended', 'seeked', 'loadedmetadata'].forEach(function (name) {
       video.addEventListener(name, function () {
         if (state.source && state.source.el === video) { syncLoop(); requestRender(); }
@@ -555,7 +563,7 @@
       updateSaveMeta();
       setTimeout(reveal, 260);
     } catch (e) {
-      showEmpty('한 번 누르면, 프로 톤', '43가지 프리셋. 사진을 고르면 바로 입혀집니다.', false);
+      showEmpty(T('hero.title'), T('hero.body'), false);
     }
   }
 
@@ -582,17 +590,19 @@
 
   function updateSaveMeta() {
     var s = state.source;
-    var meta = '1080px까지 무료. 원본 화질은 언락.';
+    var meta = T('panel.saveMeta');
     if (s && s.kind === 'image') {
       var long = Math.max(s.width, s.height);
-      meta = s.width + '×' + s.height + ', ' + (state.premium ? '원본 화질 저장 가능' : (long > FREE_MAX_SIDE ? '원본은 ' + PRO_MAX_SIDE + 'px까지' : '원본 화질 저장 가능'));
-    } else if (s && (s.kind === 'video')) {
-      meta = state.premium ? '영상 저장 가능' : '영상 저장은 언락 후';
+      var note = state.premium ? T('panel.noteOK') : (long > FREE_MAX_SIDE ? T('panel.noteFree', { max: PRO_MAX_SIDE }) : T('panel.noteOK'));
+      meta = s.width + '×' + s.height + ', ' + note;
+    } else if (s && s.kind === 'video') {
+      meta = state.premium ? T('panel.noteOK') : T('panel.noteFree', { max: FREE_MAX_SIDE });
     } else if (s && s.kind === 'camera') {
-      meta = state.premium ? '촬영 원본 화질 저장' : '1080px까지 무료';
+      meta = state.premium ? T('panel.noteOK') : T('panel.saveMeta');
     }
+    if (isEn()) { meta = meta.replace('px까지', 'px'); }
     els.saveMeta.textContent = meta;
-    els.saveBadge.textContent = state.premium ? '언락됨' : '무료';
+    els.saveBadge.textContent = state.premium ? T('panel.pro') : T('panel.free');
     els.saveBadge.classList.toggle('pro', state.premium);
   }
 
@@ -608,13 +618,13 @@
 
   function startRecording(kind) {
     if (state.recording) { return false; }
-    if (!window.MediaRecorder || !els.canvas.captureStream) { toast('이 브라우저는 영상 녹화를 지원하지 않습니다', 3000); return false; }
+    if (!window.MediaRecorder || !els.canvas.captureStream) { toast(T('toast.recUnsupported'), 3000); return false; }
     var mime = pickMimeType();
-    if (mime === null) { toast('이 브라우저는 영상 녹화를 지원하지 않습니다', 3000); return false; }
+    if (mime === null) { toast(T('toast.recUnsupported'), 3000); return false; }
     try {
       var stream = els.canvas.captureStream(30);
       state.recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    } catch (e) { toast('녹화를 시작할 수 없습니다', 2600); return false; }
+    } catch (e) { toast(T('toast.recFail'), 2600); return false; }
     state.chunks = [];
     state.recKind = kind;
     state.recording = true;
@@ -649,7 +659,7 @@
     state.chunks = [];
     var wasExport = state.recKind === 'export';
     state.recKind = null;
-    if (!blob.size) { toast('녹화된 내용이 없습니다', 2400); return; }
+    if (!blob.size) { toast(T('toast.recEmpty'), 2400); return; }
     var file = new File([blob], 'moody-' + stamp() + '.' + ext, { type: type });
     showResult(file, 'video');
     if (wasExport && state.source && state.source.kind === 'video') {
@@ -665,21 +675,21 @@
     var preset = state.byId[state.activeId];
     var img = state.loadedLut[state.activeId];
     if (!preset) { return; }
-    if (!img) { toast('프리셋을 불러오는 중입니다', 1600); return; }
+    if (!img) { toast(T('toast.loading'), 1600); return; }
     if (s.kind === 'video' && s.el.readyState < 2) { toast('영상 프레임을 읽지 못했습니다', 2600); return; }
     if (els.saveTop.disabled) { return; }
     els.saveTop.disabled = true;
     var el = s.kind === 'image' ? (s.full || s.el) : s.el;
     try {
       var result = await LutRenderer.renderStill(el, img, 33, state.intensity, maxSide);
-      if (!result) { toast('프레임을 읽지 못했습니다', 2600); return; }
+      if (!result) { toast(T('toast.frameFail'), 2600); return; }
       var blob = await new Promise(function (res) { result.canvas.toBlob(res, 'image/jpeg', 0.95); });
       result.renderer.dispose();
-      if (!blob) { toast('저장할 수 없습니다', 2400); return; }
+      if (!blob) { toast(T('toast.saveFail'), 2400); return; }
       var ok = await finishImage(blob, result.width, result.height);
       if (ok) { song(); }
     } catch (e) {
-      toast('사진을 저장하지 못했습니다', 2600);
+      toast(T('toast.saveFail'), 2600);
     } finally {
       els.saveTop.disabled = false;
     }
@@ -698,14 +708,14 @@
   function exportFilteredVideo() {
     var s = state.source;
     if (!s || s.kind !== 'video') { return; }
-    if (!state.premium) { openPaywall('영상 저장'); return; }
+    if (!state.premium) { openPaywall('video'); return; }
     if (state.recording) { stopRecording(); return; }
     var v = s.el;
-    if (!v.duration || !isFinite(v.duration)) { toast('영상 길이를 읽지 못했습니다', 2400); return; }
+    if (!v.duration || !isFinite(v.duration)) { toast(T('toast.duration'), 2400); return; }
     v.pause(); v.loop = false;
     try { v.currentTime = 0; } catch (e) {}
     if (!startRecording('export')) { v.loop = true; return; }
-    toast('처음부터 재생하며 저장합니다', 2600);
+    toast(T('toast.exporting'), 2600);
     var done = false;
     var safety = null;
     var onEnd = function () {
@@ -731,7 +741,7 @@
       ? '<img src="' + url + '" alt="">'
       : '<video src="' + url + '" playsinline muted loop autoplay></video>';
     var size = file.size > 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.round(file.size / 1024) + ' KB';
-    els.resultName.textContent = kind === 'image' ? '사진 저장 준비' : '영상 저장 준비';
+    els.resultName.textContent = kind === 'image' ? T('result.photo') : T('result.video');
     els.resultInfo.textContent = (w && h ? w + '×' + h + ', ' : '') + size;
     els.result.hidden = false;
     els.resultShare.onclick = sharePending;
@@ -743,7 +753,7 @@
       var dim = sourceSize();
       var showPro = !state.premium && dim && Math.max(dim.w, dim.h) > FREE_MAX_SIDE;
       proBox.hidden = !showPro;
-      proBtn.onclick = function () { els.result.hidden = true; els.resultPreview.innerHTML = ''; openPaywall('원본 화질'); };
+      proBtn.onclick = function () { els.result.hidden = true; els.resultPreview.innerHTML = ''; openPaywall('hd'); };
     }
   }
 
@@ -756,7 +766,7 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    toast('다운로드했습니다', 2200);
+    toast(T('toast.downloaded'), 2200);
   }
 
   async function sharePending() {
@@ -765,15 +775,16 @@
       try { await navigator.share({ files: [state.pending] }); return; }
       catch (e) { if (e && e.name === 'AbortError') { return; } }
     }
-    toast('공유를 지원하지 않습니다. 다운로드를 사용해 주세요', 2800);
+    toast(T('toast.noShare'), 2800);
   }
 
   /* ---------------------------------------------------------------- paywall */
   function openPaywall(reason) {
     state.pendingAction = reason || null;
     els.paywall.hidden = false;
-    if (reason === '영상 저장') {
-      els.payMsg.textContent = '영상 저장은 언락 후 가능합니다. 데모 키 STUDIO-DEMO로 흐름을 확인할 수 있습니다.';
+    if (reason === 'video') {
+      els.payMsg.textContent = T('pay.msgVideo');
+      els.payMsg.classList.remove('ok');
     }
   }
   function closePaywall() { els.paywall.hidden = true; state.pendingAction = null; }
@@ -783,17 +794,17 @@
     if (LICENSES.indexOf(key) >= 0) {
       state.premium = true;
       saveLicense(key);
-      els.payMsg.textContent = '언락되었습니다. 이제 원본 화질과 영상 저장이 열립니다.';
+      els.payMsg.textContent = T('pay.msgKeyOk');
       els.payMsg.classList.add('ok');
       updateSaveMeta();
-      toast('원본 화질 저장이 열렸습니다', 2400);
+      toast(T('toast.unlocked'), 2400);
       var action = state.pendingAction;
       setTimeout(function () {
         closePaywall();
-        if (action === '영상 저장') { exportFilteredVideo(); }
+        if (action === 'video') { exportFilteredVideo(); }
       }, 700);
     } else {
-      els.payMsg.textContent = '키를 확인해 주세요. 데모 키는 STUDIO-DEMO 입니다.';
+      els.payMsg.textContent = T('pay.msgKeyBad');
       els.payMsg.classList.remove('ok');
     }
   }
@@ -826,10 +837,10 @@
     var f = freeSize(dim.w, dim.h);
     var ratio = ((dim.w * dim.h) / Math.max(1, f.w * f.h)).toFixed(1);
     els.saveFreeMeta.textContent = f.w + ' × ' + f.h + ' JPEG';
-    els.saveProMeta.textContent = dim.w + ' × ' + dim.h + ' 원본, 화소 ' + ratio + '배';
-    els.saveProBadge.textContent = state.premium ? '바로 저장' : '잠금';
+    els.saveProMeta.textContent = T('save.proMeta', { w: dim.w, h: dim.h, x: ratio });
+    els.saveProBadge.textContent = state.premium ? T('save.badgeSave') : T('save.badgeLocked');
     els.saveProBadge.classList.toggle('pro', !state.premium);
-    els.saveSheetTitle.textContent = dim.w + ' × ' + dim.h + ' 사진을 어떻게 저장할까요';
+    els.saveSheetTitle.textContent = T('save.title', { w: dim.w, h: dim.h });
     els.saveSheet.hidden = false;
   }
 
@@ -849,6 +860,22 @@
     if (state.recording) { stopRecording(); return; }
     if (state.mode === 'video') { requestSaveHD(); return; }
     requestSaveHD();
+  }
+
+  function refreshLang() {
+    renderCats();
+    renderPresets();
+    var p = state.byId[state.activeId];
+    if (p) {
+      els.presetName.textContent = presetName(p);
+      els.presetNote.textContent = presetNote(p);
+      els.presetCat.textContent = catLabel(p.cat);
+    }
+    updateSaveMeta();
+    els.cmpLabel.textContent = state.compare ? T('panel.compareOff') : T('panel.compare');
+    if (els.keyInput) { els.keyInput.placeholder = T('pay.key'); }
+    var note = document.querySelector('.rail-note');
+    if (note) { note.textContent = isEn() ? 'reverse-engineered tones' : 'Edital 톤 역설계'; }
   }
 
   /* ------------------------------------------------------------------- wire */
@@ -924,6 +951,14 @@
   }
 
   function bind() {
+    if (els.btnLang) {
+      els.btnLang.addEventListener('click', function () {
+        window.I18N.set(window.I18N.lang === 'ko' ? 'en' : 'ko');
+        window.I18N.apply();
+        refreshLang();
+      });
+    }
+
     els.intensity.addEventListener('input', function () {
       var v = Number(els.intensity.value);
       state.intensity = v / 100;
@@ -958,7 +993,7 @@
     els.saveSheet.addEventListener('click', function (e) { if (e.target === els.saveSheet) { els.saveSheet.hidden = true; } });
     els.saveFree.addEventListener('click', function () { els.saveSheet.hidden = true; captureStill(FREE_MAX_SIDE); });
     els.saveOriginal.addEventListener('click', function () {
-      if (!state.premium) { els.saveSheet.hidden = true; openPaywall('원본 화질'); return; }
+      if (!state.premium) { els.saveSheet.hidden = true; openPaywall('hd'); return; }
       els.saveSheet.hidden = true;
       captureStill(PRO_MAX_SIDE);
     });
@@ -994,14 +1029,14 @@
     els.keyInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { applyKey(); } });
     Array.prototype.forEach.call(document.querySelectorAll('.plan'), function (p) {
       p.addEventListener('click', function () {
-        els.payMsg.textContent = '결제는 아직 연결 전입니다. 라이선스 키로 먼저 열 수 있어요.';
+        els.payMsg.textContent = T('pay.msgPick');
         els.payMsg.classList.remove('ok');
         els.keyInput.focus();
       });
     });
     Array.prototype.forEach.call(document.querySelectorAll('.pay-link'), function (b) {
       b.addEventListener('click', function () {
-        els.payMsg.textContent = '카카오페이, 네이버페이, 카드 연결을 준비 중입니다.';
+        els.payMsg.textContent = T('pay.msgMethod');
         els.payMsg.classList.remove('ok');
       });
     });
@@ -1052,11 +1087,14 @@
     try {
       renderer = new LutRenderer(els.canvas);
     } catch (e) {
-      showEmpty('WebGL을 사용할 수 없습니다', '이 브라우저에서는 필터를 그릴 수 없습니다.', false);
+      showEmpty(T('webgl.title'), T('webgl.body'), false);
       return;
     }
     state.premium = readLicense();
+    window.I18N.detect();
+    window.I18N.apply();
     bind();
+    refreshLang();
     setTimeout(hideHint, 7000);
     bindSplit();
     updateSaveMeta();
@@ -1066,7 +1104,7 @@
     try {
       await loadManifest();
     } catch (e) {
-      showEmpty('프리셋을 불러오지 못했습니다', '잠시 후 새로고침해 주세요.', false);
+      showEmpty(T('toast.manifestFail'), T('toast.manifestBody'), false);
       return;
     }
     renderHero();
