@@ -350,13 +350,15 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 @media (max-width:1119px){
   .app{
     grid-template-columns:minmax(0,1fr) 288px;
-    grid-template-rows:var(--top) minmax(0,1fr) 138px;
+    grid-template-rows:var(--top) minmax(0,1fr) 152px;
     grid-template-areas:"top top" "stage panel" "strip strip";
   }
   .rail{display:none}
   .strip{display:flex;flex-direction:column;min-width:0;padding:9px 0 10px;border-top:1px solid var(--line);background:rgba(9,10,11,.7)}
   .panel-scroll{padding:16px 14px;gap:14px}
   .panel .tips{display:none}
+  .preset{width:72px}
+  .preset .thumb{width:72px;height:88px}
 }
 
 /* ------------------------------------------------------------------ mobile */
