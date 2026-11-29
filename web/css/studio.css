@@ -104,14 +104,14 @@ h1,h2,h3,p{margin:0}
   padding:12px 10px 10px;min-height:0;background:rgba(10,11,12,.55);
 }
 .cats{display:none}
-.rail-chips{display:flex;flex-wrap:wrap;gap:4px;padding:0 2px 10px;overflow:visible}
+.rail-chips{display:flex;flex-wrap:wrap;gap:4px;padding:0 2px 10px;overflow:visible;flex:0 0 auto;align-content:flex-start;align-items:flex-start}
 .preset-grid{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
   overflow-y:auto;overflow-x:hidden;padding:2px 2px 12px;min-height:0;flex:1;
   scrollbar-width:thin;
 }
-.preset-grid::-webkit-scrollbar{width:6px}
-.preset-grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px}
+.preset-grid{scrollbar-width:none}
+.preset-grid::-webkit-scrollbar{width:0;height:0}
 .grid-card{display:flex;flex-direction:column;gap:6px;text-align:left;border-radius:10px;padding:0;min-width:0}
 .grid-card .thumb{position:relative;width:100%;aspect-ratio:4/5;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:var(--surface);transition:transform .16s,border-color .16s,box-shadow .16s}
 .grid-card .thumb img{width:100%;height:100%;object-fit:cover;display:block}
@@ -128,8 +128,8 @@ h1,h2,h3,p{margin:0}
 .cat.on{background:var(--surface-2);color:var(--text)}
 .cat.on .cat-n{color:var(--accent)}
 .cat-n{font-size:11px;color:var(--muted-2);font-variant-numeric:tabular-nums}
-.rail-foot{display:flex;flex-direction:column;gap:4px;padding:10px 12px;color:var(--muted-2);font-size:11px}
-.rail-note{letter-spacing:.02em}
+.rail-foot{display:flex;align-items:center;gap:6px;padding:8px 2px 0;border-top:1px solid var(--line);color:var(--muted-2);font-size:11px;flex:0 0 auto}
+.rail-note{letter-spacing:.02em;margin-left:auto}
 
 /* ------------------------------------------------------------------- stage */
 .stage{
@@ -451,3 +451,5 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
   padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);margin-top:2px}
 .result-pro span{font-size:11.5px;color:var(--muted)}
 .result-pro button{font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap}
+
+.rail-chips .chip{padding:5px 10px;font-size:11.5px}
