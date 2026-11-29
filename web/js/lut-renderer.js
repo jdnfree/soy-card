@@ -183,6 +183,15 @@
     this.mirror = !!on;
   };
 
+  /** Release the GL context (browsers cap how many contexts a page may hold). */
+  LutRenderer.prototype.dispose = function () {
+    var gl = this.gl;
+    if (!gl) { return; }
+    var ext = gl.getExtension('WEBGL_lose_context');
+    if (ext) { ext.loseContext(); }
+    this.gl = null;
+  };
+
   LutRenderer.prototype.resize = function () {
     var dpr = Math.min(global.devicePixelRatio || 1, 2);
     var w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
@@ -258,7 +267,7 @@
     gl.bindTexture(gl.TEXTURE_2D, this.activeLut ? this.lutTextures[this.activeLut] : null);
 
     gl.useProgram(this.program);
-    gl.uniform1f(this.uniforms.uIntensity, this.intensity);
+    gl.uniform1f(this.uniforms.uIntensity, this.activeLut ? this.intensity : 0);
     gl.uniform1f(this.uniforms.uBypass, this.bypass ? 1 : 0);
     gl.uniform1f(this.uniforms.uMirror, this.mirror ? 1 : 0);
     gl.uniform2f(this.uniforms.uCrop, cropX, cropY);

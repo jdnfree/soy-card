@@ -51,6 +51,8 @@
     recKind: null,
     compareActive: false,
     pending: null,
+    objectURL: null,
+    resultURL: null,
     toastTimer: null
   };
 
@@ -153,8 +155,12 @@
     els.sourceLabel.textContent = source.label;
     els.flip.disabled = source.kind !== 'camera';
     updateShutterAppearance();
-    if (source.kind !== 'camera' && state.mode === 'video') {
-      // video mode stays available: you can export a filtered clip from a photo
+  }
+
+  function revokeSourceURL() {
+    if (state.objectURL) {
+      URL.revokeObjectURL(state.objectURL);
+      state.objectURL = null;
     }
   }
 
@@ -192,6 +198,7 @@
       state.stream = stream;
       state.facing = facing || 'environment';
       setSource({ kind: 'camera', el: video, label: state.facing === 'user' ? '전면 카메라' : '후면 카메라' });
+      revokeSourceURL();
     } catch (error) {
       var name = error && error.name ? error.name : '';
       if (name === 'NotAllowedError') {
@@ -207,6 +214,7 @@
   async function openSample() {
     stopRecording();
     stopCamera();
+    revokeSourceURL();
     var img = await loadImage('sample/before.jpg');
     setSource({ kind: 'image', el: img, label: '샘플' });
   }
@@ -215,7 +223,9 @@
     if (!file) { return; }
     stopRecording();
     stopCamera();
+    var previousURL = state.objectURL;
     var url = URL.createObjectURL(file);
+    state.objectURL = url;
     if (file.type.indexOf('video') === 0) {
       var video = document.createElement('video');
       video.src = url;
@@ -228,6 +238,7 @@
       var onReady = function () {
         video.removeEventListener('loadeddata', onReady);
         setSource({ kind: 'video', el: video, label: '불러온 영상' });
+        if (previousURL) { URL.revokeObjectURL(previousURL); }
         if (state.mode === 'photo') {
           video.pause();
           if (video.duration > 0.15) { video.currentTime = 0.1; }
@@ -241,6 +252,7 @@
       var img = new Image();
       img.onload = function () {
         setSource({ kind: 'image', el: img, label: '불러온 사진' });
+        if (previousURL) { URL.revokeObjectURL(previousURL); }
       };
       img.onerror = function () { toast('이 사진은 열 수 없습니다', 3000); };
       img.src = url;
@@ -376,6 +388,7 @@
     }
     flash();
     result.canvas.toBlob(function (blob) {
+      result.renderer.dispose();
       if (!blob) { toast('저장할 수 없습니다', 2400); return; }
       var file = new File([blob], 'dark-moody-' + stamp() + '.jpg', { type: 'image/jpeg' });
       showResult(file, 'image');
@@ -415,7 +428,9 @@
     var sheet = document.getElementById('result');
     var preview = document.getElementById('resultPreview');
     var name = document.getElementById('resultName');
+    if (state.resultURL) { URL.revokeObjectURL(state.resultURL); }
     var url = URL.createObjectURL(file);
+    state.resultURL = url;
 
     if (kind === 'image') {
       preview.innerHTML = '<img src="' + url + '" alt="">';
