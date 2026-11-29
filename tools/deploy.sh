@@ -15,7 +15,7 @@ else
 fi
 
 echo "==> main"
-git push -u origin main
+git push -u origin main --force
 
 echo "==> gh-pages from web/"
 tmp_index="$(mktemp)"
