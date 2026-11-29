@@ -16,5 +16,14 @@
   f.width = w; f.height = h;
   f.src = './index.html?f=' + (p.get('t') || Date.now());
   document.getElementById('lab').textContent = w + '×' + h + (p.get('label') ? ' ' + p.get('label') : '');
+  // `fit` scales the outer page so a device taller than the window still fits
+  // in one screenshot. The iframe keeps its own CSS pixel viewport, so media
+  // queries and layout are the real thing.
+  if (p.get('fit')) {
+    var wrap = document.querySelector('.wrap');
+    var k = Math.min(1, (innerHeight - 40) / (h + 24));
+    wrap.style.transform = 'scale(' + k.toFixed(3) + ')';
+    wrap.style.transformOrigin = 'top center';
+  }
 </script>
 </body></html>
