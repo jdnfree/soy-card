@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "size": 33,
   "presets": [
     {
@@ -8,7 +8,6 @@
       "note": "원본 프리셋. Before/After 픽셀 매핑으로 역설계한 그대로.",
       "cube": "luts/dark-moody.cube",
       "atlas": "luts/dark-moody.png",
-      "preview": "luts/preview-dark-moody.jpg",
       "size": 33
     },
     {
@@ -17,7 +16,6 @@
       "note": "대비를 더 깊게, 블루와 시안은 완전 무채색. 감마 +0.12, 블랙 리프트 제거.",
       "cube": "luts/rich-black.cube",
       "atlas": "luts/rich-black.png",
-      "preview": "luts/preview-rich-black.jpg",
       "size": 33
     },
     {
@@ -26,7 +24,6 @@
       "note": "웜 브라운. R/G 게인 소폭 상승, 섀도우에 따뜻한 틴트.",
       "cube": "luts/warm-espresso.cube",
       "atlas": "luts/warm-espresso.png",
-      "preview": "luts/preview-warm-espresso.jpg",
       "size": 33
     },
     {
@@ -35,7 +32,6 @@
       "note": "블랙 포인트 +0.025, 부드러운 토. 필름 매트 톤.",
       "cube": "luts/film-matte.cube",
       "atlas": "luts/film-matte.png",
-      "preview": "luts/preview-film-matte.jpg",
       "size": 33
     }
   ]

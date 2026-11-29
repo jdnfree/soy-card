@@ -4,6 +4,14 @@
  * height = N*N (y = r*N + g), so it loads without any format loss on every
  * browser that can run WebGL 1. Sampling is manual trilinear with NEAREST
  * fetches, which keeps adjacent slices from bleeding into each other.
+ *
+ * Performance notes:
+ *  - The source texture is uploaded only when the frame is new. Still images
+ *    upload once (when the element changes); video and camera upload per frame.
+ *  - The drawing buffer is capped per source (camera 1440px, stills 1600px on
+ *    the long side) so mobile GPUs never paint a 4K canvas.
+ *  - Stills are exported at full resolution through a one-shot renderer, with
+ *    the source pre-scaled to the GPU's MAX_TEXTURE_SIZE (capped at 4096).
  */
 (function (global) {
   'use strict';
@@ -72,6 +80,8 @@
     '}'
   ].join('\n');
 
+  var GPU_DPR_CAP = 2;
+
   function compile(gl, type, source) {
     var shader = gl.createShader(type);
     gl.shaderSource(shader, source);
@@ -91,6 +101,7 @@
     this.program = null;
     this.uniforms = {};
     this.sourceTexture = null;
+    this.uploadedSource = null;
     this.lutTextures = {};
     this.activeLut = null;
     this.lutSize = 33;
@@ -104,7 +115,7 @@
   LutRenderer.prototype.init = function () {
     var opts = { alpha: false, antialias: false, depth: false, stencil: false,
                  premultipliedAlpha: false, preserveDrawingBuffer: this.preserveDrawingBuffer,
-                 powerPreference: 'high-performance' };
+                 powerPreference: 'high-performance', desynchronized: true };
     var gl = this.canvas.getContext('webgl', opts) || this.canvas.getContext('experimental-webgl', opts);
     if (!gl) {
       throw new Error('WebGL is not available');
@@ -183,6 +194,12 @@
     this.mirror = !!on;
   };
 
+  LutRenderer.prototype.maxTextureSize = function () {
+    var gl = this.gl;
+    if (!gl) { return 4096; }
+    return gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+  };
+
   /** Release the GL context (browsers cap how many contexts a page may hold). */
   LutRenderer.prototype.dispose = function () {
     var gl = this.gl;
@@ -192,10 +209,22 @@
     this.gl = null;
   };
 
-  LutRenderer.prototype.resize = function () {
-    var dpr = Math.min(global.devicePixelRatio || 1, 2);
+  /**
+   * Size the drawing buffer to the display box.
+   * maxLongSide keeps mobile GPUs off huge buffers (camera preview, stills).
+   */
+  LutRenderer.prototype.resize = function (maxLongSide) {
+    var dpr = Math.min(global.devicePixelRatio || 1, GPU_DPR_CAP);
     var w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
     var h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    if (maxLongSide) {
+      var long = Math.max(w, h);
+      if (long > maxLongSide) {
+        var k = maxLongSide / long;
+        w = Math.max(1, Math.round(w * k));
+        h = Math.max(1, Math.round(h * k));
+      }
+    }
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
@@ -204,9 +233,12 @@
 
   /**
    * Draw one frame.
-   * source: HTMLVideoElement | HTMLImageElement
+   * source: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement
    * options.width/height: explicit drawing-buffer size (stills)
-   * options.fit: 'cover' (crop to fill) | 'contain' (letterbox, whole frame visible)
+   * options.maxLongSide: cap for the drawing buffer when auto-sizing
+   * options.fit: 'cover' (crop to fill) | 'contain' (letterbox) | 'stretch'
+   * options.upload: force (true) or skip (false) the texture upload; by default
+   *   video uploads every frame and stills upload once per element.
    */
   LutRenderer.prototype.render = function (source, options) {
     var gl = this.gl;
@@ -224,7 +256,7 @@
         this.canvas.height = options.height;
       }
     } else {
-      this.resize();
+      this.resize(options.maxLongSide);
     }
 
     var cw = this.canvas.width;
@@ -259,9 +291,16 @@
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.sourceTexture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    var needsUpload = options.upload;
+    if (needsUpload === undefined) {
+      needsUpload = source.tagName === 'VIDEO' || this.uploadedSource !== source;
+    }
+    if (needsUpload) {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      this.uploadedSource = source;
+    }
 
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.activeLut ? this.lutTextures[this.activeLut] : null);
@@ -278,23 +317,50 @@
     return true;
   };
 
-  /** Render a still at full resolution into a fresh canvas (no crop). */
-  LutRenderer.renderStill = function (source, lutImage, lutSize, intensity) {
-    var sw = source.videoWidth || source.naturalWidth || source.width;
-    var sh = source.videoHeight || source.naturalHeight || source.height;
-    var maxDim = 4096;
-    var scale = Math.min(1, maxDim / Math.max(sw, sh));
-    var w = Math.max(1, Math.round(sw * scale));
-    var h = Math.max(1, Math.round(sh * scale));
-
+  /** Copy a source into a 2D canvas at exactly w x h (GPU-free pre-scale). */
+  function scaleToCanvas(source, w, h) {
     var canvas = document.createElement('canvas');
-    var renderer = new LutRenderer(canvas, { preserveDrawingBuffer: true });
-    renderer.addLut('still', lutImage, lutSize);
-    renderer.useLut('still');
-    renderer.setIntensity(intensity);
-    var drawn = renderer.render(source, { width: w, height: h, fit: 'stretch' });
-    if (!drawn) { return null; }
-    return { canvas: canvas, renderer: renderer };
+    canvas.width = w;
+    canvas.height = h;
+    var ctx = canvas.getContext('2d', { alpha: false });
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
+    ctx.drawImage(source, 0, 0, w, h);
+    return canvas;
+  }
+
+  /**
+   * Render a still at full resolution into a fresh canvas (no crop).
+   * The source is pre-scaled to the GPU limit so a 48MP photo never fails its
+   * texture upload. Resolves to { canvas, renderer, width, height }.
+   */
+  LutRenderer.renderStill = function (source, lutImage, lutSize, intensity) {
+    return new Promise(function (resolve, reject) {
+      try {
+        var sw = source.videoWidth || source.naturalWidth || source.width;
+        var sh = source.videoHeight || source.naturalHeight || source.height;
+        if (!sw || !sh) { resolve(null); return; }
+
+        var canvas = document.createElement('canvas');
+        var renderer = new LutRenderer(canvas, { preserveDrawingBuffer: true });
+        var maxDim = Math.min(4096, renderer.maxTextureSize());
+        var scale = Math.min(1, maxDim / Math.max(sw, sh));
+        var w = Math.max(1, Math.round(sw * scale));
+        var h = Math.max(1, Math.round(sh * scale));
+
+        var upload = source;
+        if (scale < 1) { upload = scaleToCanvas(source, w, h); }
+
+        renderer.addLut('still', lutImage, lutSize);
+        renderer.useLut('still');
+        renderer.setIntensity(intensity);
+        var drawn = renderer.render(upload, { width: w, height: h, fit: 'stretch' });
+        if (!drawn) { resolve(null); return; }
+        resolve({ canvas: canvas, renderer: renderer, width: w, height: h });
+      } catch (error) {
+        reject(error);
+      }
+    });
   };
 
   global.LutRenderer = LutRenderer;

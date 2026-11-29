@@ -1,6 +1,8 @@
 (function () {
   'use strict';
 
+  var VERSION = '6';
+
   // Diagnostics: keeps a short list of runtime failures so the page can be
   // health-checked without a console (window.__errors.length === 0 means clean).
   window.__errors = [];
@@ -29,7 +31,11 @@
     toast: $('#toast'),
     recBadge: $('#recBadge'),
     recTime: $('#recTime'),
-    sourceLabel: $('#sourceLabel')
+    empty: $('#empty'),
+    emptyTitle: $('#emptyTitle'),
+    emptyBody: $('#emptyBody'),
+    emptyCamera: $('#emptyCamera'),
+    emptyFile: $('#emptyFile')
   };
 
   var state = {
@@ -57,7 +63,15 @@
   };
 
   var renderer = null;
+  var cameraBusy = false;
+  var rafLive = 0;
+  var rafStill = 0;
   var MAX_RECORD_MS = 180000;
+
+  // preview sizes: enough to look sharp on a phone, small enough that the GPU
+  // never has to push a full-resolution photo around at 60fps.
+  var MAX_PREVIEW_IMAGE = 1600;
+  var MAX_PREVIEW_CAMERA = 1440;
 
   /* ---------------------------------------------------------------- helpers */
   function toast(message, ms) {
@@ -97,6 +111,19 @@
     });
   }
 
+  /* ------------------------------------------------------------ empty state */
+  function showEmpty(title, body, waiting) {
+    els.emptyTitle.textContent = title;
+    els.emptyBody.textContent = body;
+    els.empty.hidden = false;
+    els.empty.classList.toggle('waiting', !!waiting);
+  }
+
+  function hideEmpty() {
+    els.empty.hidden = true;
+    els.empty.classList.remove('waiting');
+  }
+
   /* ------------------------------------------------------------------- LUTs */
   function loadImage(src) {
     return new Promise(function (resolve, reject) {
@@ -108,10 +135,14 @@
   }
 
   async function loadLuts() {
-    var res = await fetch('luts/manifest.json', { cache: 'no-cache' });
+    var res = await fetch('luts/manifest.json?v=' + VERSION);
     var data = await res.json();
     state.lutSize = data.size || 33;
-    var images = await Promise.all(data.presets.map(function (p) { return loadImage(p.atlas); }));
+    // manifest and the four atlases go out together; the PNGs are also
+    // <link rel=preload>ed, so by now they are usually already in cache.
+    var images = await Promise.all(data.presets.map(function (p) {
+      return loadImage(p.atlas + '?v=' + VERSION);
+    }));
     data.presets.forEach(function (p, i) {
       state.luts[p.id] = { image: images[i], meta: p };
     });
@@ -147,14 +178,65 @@
       node.classList.toggle('on', i === index);
       node.setAttribute('aria-selected', i === index ? 'true' : 'false');
     });
+    requestRender();
+  }
+
+  /* --------------------------------------------------------------- schedule */
+  function drawFrame() {
+    var source = state.source;
+    if (!renderer || !source) { return; }
+    var isCamera = source.kind === 'camera';
+    var mirror = isCamera && state.facing === 'user';
+    renderer.setMirror(mirror);
+    renderer.render(source.el, {
+      fit: isCamera ? 'cover' : 'contain',
+      maxLongSide: isCamera ? MAX_PREVIEW_CAMERA : MAX_PREVIEW_IMAGE
+    });
+  }
+
+  function liveTick() {
+    rafLive = requestAnimationFrame(liveTick);
+    drawFrame();
+  }
+
+  function startLive() {
+    if (!rafLive) { rafLive = requestAnimationFrame(liveTick); }
+  }
+
+  function stopLive() {
+    if (rafLive) { cancelAnimationFrame(rafLive); rafLive = 0; }
+  }
+
+  function isLive() {
+    var source = state.source;
+    if (!source) { return false; }
+    if (source.kind === 'camera') { return true; }
+    if (source.kind === 'video') { return !source.el.paused && !source.el.ended; }
+    return false;
+  }
+
+  function syncLoop() {
+    if (isLive()) { startLive(); } else { stopLive(); }
+  }
+
+  // One paint per change: no rAF loop while a still is on screen.
+  function requestRender() {
+    if (rafLive || rafStill) { return; }
+    rafStill = requestAnimationFrame(function () {
+      rafStill = 0;
+      drawFrame();
+    });
   }
 
   /* ----------------------------------------------------------------- source */
   function setSource(source) {
     state.source = source;
-    els.sourceLabel.textContent = source.label;
+    stopLive();
+    syncLoop();
+    hideEmpty();
     els.flip.disabled = source.kind !== 'camera';
     updateShutterAppearance();
+    requestRender();
   }
 
   function revokeSourceURL() {
@@ -171,19 +253,49 @@
     }
   }
 
-  async function openCamera(facing) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast('이 브라우저에서는 카메라를 열 수 없습니다');
-      return;
-    }
+  function cleanPreviousSource() {
     stopRecording();
     stopCamera();
+    stopLive();
+    var previous = state.source;
+    state.source = null;
+    if (previous && previous.kind === 'video') {
+      try { previous.el.pause(); } catch (e) { /* already stopped */ }
+    }
+    if (previous) {
+      // drop the decoded still so a 48MP photo does not stay in memory
+      previous.full = null;
+    }
+  }
+
+  function cameraFailure(title, body, message) {
+    if (state.source) {
+      toast(message, 3000);
+    } else {
+      showEmpty(title, body, false);
+    }
+  }
+
+  async function openCamera(facing) {
+    if (cameraBusy) { return; }
+    cameraBusy = true;
+    var wanted = facing || state.facing || 'environment';
+    cleanPreviousSource();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      cameraBusy = false;
+      cameraFailure('카메라를 열 수 없습니다', 'HTTPS 주소에서는 카메라를, 지금은 사진 · 영상을 불러와 주세요.', '이 브라우저에서는 카메라를 열 수 없습니다');
+      return;
+    }
+
+    if (!state.source) { showEmpty('카메라 여는 중', '권한을 허용해 주세요.', true); }
+
     try {
       var stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          facingMode: { ideal: facing || 'environment' },
-          width: { ideal: 3840 },
-          height: { ideal: 2160 }
+          facingMode: { ideal: wanted },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
         },
         audio: false
       });
@@ -194,68 +306,113 @@
       video.setAttribute('webkit-playsinline', '');
       video.autoplay = true;
       video.srcObject = stream;
-      await video.play();
+      try { await video.play(); } catch (playError) { /* first frame still arrives */ }
       state.stream = stream;
-      state.facing = facing || 'environment';
-      setSource({ kind: 'camera', el: video, label: state.facing === 'user' ? '전면 카메라' : '후면 카메라' });
+      state.facing = wanted;
+      setSource({ kind: 'camera', el: video, label: wanted === 'user' ? '전면 카메라' : '후면 카메라' });
       revokeSourceURL();
     } catch (error) {
       var name = error && error.name ? error.name : '';
-      if (name === 'NotAllowedError') {
-        toast('카메라 권한이 거부되었습니다. 설정에서 허용해 주세요', 3200);
-      } else if (name === 'NotFoundError') {
-        toast('카메라를 찾지 못했습니다');
+      if (name === 'NotAllowedError' || name === 'SecurityError') {
+        cameraFailure('카메라 권한이 필요합니다', '주소창의 카메라 아이콘에서 허용으로 바꾸거나, 사진 · 영상을 불러와 주세요.', '카메라 권한이 거부되었습니다. 설정에서 허용해 주세요');
+      } else if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError') {
+        cameraFailure('카메라를 찾지 못했습니다', '사진 · 영상을 불러와서 편집할 수 있습니다.', '카메라를 찾지 못했습니다');
+      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+        cameraFailure('카메라를 사용할 수 없습니다', '다른 앱이 카메라를 쓰고 있는지 확인해 주세요. 사진 · 영상도 불러올 수 있습니다.', '카메라를 사용할 수 없습니다');
       } else {
-        toast('카메라를 열 수 없습니다. HTTPS 주소에서 다시 시도해 주세요', 3200);
+        cameraFailure('카메라를 열 수 없습니다', 'HTTPS 주소에서 열거나, 사진 · 영상을 불러와 주세요.', '카메라를 열 수 없습니다. HTTPS 주소에서 다시 시도해 주세요');
       }
+    } finally {
+      cameraBusy = false;
     }
   }
 
-  async function openSample() {
-    stopRecording();
-    stopCamera();
-    revokeSourceURL();
-    var img = await loadImage('sample/before.jpg');
-    setSource({ kind: 'image', el: img, label: '샘플' });
+  function imagePreviewCanvas(img) {
+    var w = img.naturalWidth || img.width;
+    var h = img.naturalHeight || img.height;
+    var scale = Math.min(1, MAX_PREVIEW_IMAGE / Math.max(w, h));
+    var pw = Math.max(1, Math.round(w * scale));
+    var ph = Math.max(1, Math.round(h * scale));
+    var canvas = document.createElement('canvas');
+    canvas.width = pw;
+    canvas.height = ph;
+    var ctx = canvas.getContext('2d', { alpha: false });
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
+    ctx.drawImage(img, 0, 0, pw, ph);
+    return canvas;
+  }
+
+  async function openImageFile(file) {
+    var url = URL.createObjectURL(file);
+    var previousURL = state.objectURL;
+    var img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    try {
+      // async decode keeps the main thread free while a 12–48MP photo unpacks
+      await img.decode();
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      toast('이 사진은 열 수 없습니다', 3000);
+      return;
+    }
+    cleanPreviousSource();
+    state.objectURL = url;
+    if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
+    var preview = imagePreviewCanvas(img);
+    setSource({
+      kind: 'image',
+      el: preview,
+      full: img,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      label: '불러온 사진'
+    });
+  }
+
+  function openVideoFile(file) {
+    var url = URL.createObjectURL(file);
+    var video = document.createElement('video');
+    video.src = url;
+    video.loop = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.preload = 'auto';
+    var onReady = function () {
+      video.removeEventListener('loadeddata', onReady);
+      var previousURL = state.objectURL;
+      cleanPreviousSource();
+      state.objectURL = url;
+      if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
+      setSource({ kind: 'video', el: video, label: '불러온 영상' });
+      if (state.mode === 'photo') {
+        video.pause();
+        if (video.duration > 0.15) { video.currentTime = 0.1; }
+      } else {
+        video.play().catch(function () { toast('화면을 눌러 재생하세요'); });
+      }
+    };
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('error', function () { toast('이 영상은 브라우저에서 열 수 없습니다', 3000); });
+    ['play', 'pause', 'ended', 'seeked', 'loadedmetadata'].forEach(function (name) {
+      video.addEventListener(name, function () {
+        if (state.source && state.source.el === video) {
+          syncLoop();
+          requestRender();
+        }
+      });
+    });
   }
 
   function openFile(file) {
     if (!file) { return; }
-    stopRecording();
-    stopCamera();
-    var previousURL = state.objectURL;
-    var url = URL.createObjectURL(file);
-    state.objectURL = url;
     if (file.type.indexOf('video') === 0) {
-      var video = document.createElement('video');
-      video.src = url;
-      video.loop = true;
-      video.muted = true;
-      video.playsInline = true;
-      video.setAttribute('playsinline', '');
-      video.setAttribute('webkit-playsinline', '');
-      video.preload = 'auto';
-      var onReady = function () {
-        video.removeEventListener('loadeddata', onReady);
-        setSource({ kind: 'video', el: video, label: '불러온 영상' });
-        if (previousURL) { URL.revokeObjectURL(previousURL); }
-        if (state.mode === 'photo') {
-          video.pause();
-          if (video.duration > 0.15) { video.currentTime = 0.1; }
-        } else {
-          video.play().catch(function () { toast('화면을 눌러 재생하세요'); });
-        }
-      };
-      video.addEventListener('loadeddata', onReady);
-      video.addEventListener('error', function () { toast('이 영상은 브라우저에서 열 수 없습니다', 3000); });
+      openVideoFile(file);
     } else {
-      var img = new Image();
-      img.onload = function () {
-        setSource({ kind: 'image', el: img, label: '불러온 사진' });
-        if (previousURL) { URL.revokeObjectURL(previousURL); }
-      };
-      img.onerror = function () { toast('이 사진은 열 수 없습니다', 3000); };
-      img.src = url;
+      openImageFile(file);
     }
   }
 
@@ -269,6 +426,11 @@
       node.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     updateShutterAppearance();
+    var source = state.source;
+    if (source && source.kind === 'video') {
+      if (mode === 'photo') { source.el.pause(); }
+      else { source.el.play().catch(function () {}); }
+    }
   }
 
   function updateShutterAppearance() {
@@ -279,9 +441,11 @@
 
   /* --------------------------------------------------------------- compare */
   function setCompare(on) {
+    if (state.compareActive === on) { return; }
     state.compareActive = on;
     if (renderer) { renderer.setBypass(on); }
     els.compare.classList.toggle('is-on', on);
+    requestRender();
   }
 
   /* --------------------------------------------------------------- recording */
@@ -375,24 +539,43 @@
   }
 
   /* ---------------------------------------------------------------- capture */
-  function captureStill() {
+  async function captureStill() {
     var source = state.source;
-    if (!source) { return; }
-    var preset = state.presets[state.presetIndex];
-    if (!preset) { toast('프리셋을 아직 불러오지 못했습니다'); return; }
-    var lut = state.luts[preset.id];
-    var result = LutRenderer.renderStill(source.el, lut.image, state.lutSize, state.intensity);
-    if (!result) {
-      toast('프레임을 읽지 못했습니다. 잠시 후 다시 시도해 주세요', 2600);
+    if (!source) {
+      openCamera(state.facing);
       return;
     }
+    var preset = state.presets[state.presetIndex];
+    var lut = preset ? state.luts[preset.id] : null;
+    if (!lut) { toast('프리셋을 아직 불러오지 못했습니다'); return; }
+    if (source.kind === 'video' && source.el.readyState < 2) {
+      toast('영상 프레임을 읽지 못했습니다. 잠시 후 다시 시도해 주세요', 2600);
+      return;
+    }
+
+    if (els.shutter.classList.contains('busy')) { return; }
+    els.shutter.classList.add('busy');
     flash();
-    result.canvas.toBlob(function (blob) {
+    // full resolution only here: the preview texture is the small one
+    var el = source.kind === 'image' ? (source.full || source.el) : source.el;
+    try {
+      var result = await LutRenderer.renderStill(el, lut.image, state.lutSize, state.intensity);
+      if (!result) {
+        toast('프레임을 읽지 못했습니다. 잠시 후 다시 시도해 주세요', 2600);
+        return;
+      }
+      var blob = await new Promise(function (resolve) {
+        result.canvas.toBlob(resolve, 'image/jpeg', 0.95);
+      });
       result.renderer.dispose();
       if (!blob) { toast('저장할 수 없습니다', 2400); return; }
       var file = new File([blob], 'dark-moody-' + stamp() + '.jpg', { type: 'image/jpeg' });
       showResult(file, 'image');
-    }, 'image/jpeg', 0.95);
+    } catch (error) {
+      toast('사진을 저장하지 못했습니다', 2600);
+    } finally {
+      els.shutter.classList.remove('busy');
+    }
   }
 
   function exportFilteredVideo() {
@@ -492,7 +675,10 @@
       return;
     }
     var source = state.source;
-    if (!source) { return; }
+    if (!source) {
+      if (state.mode === 'photo') { openCamera(state.facing); }
+      return;
+    }
     if (state.mode === 'photo') {
       captureStill();
       return;
@@ -516,6 +702,7 @@
       if (renderer) { renderer.setIntensity(state.intensity); }
       els.intensityOut.textContent = String(value);
       els.intensity.style.setProperty('--fill', value + '%');
+      requestRender();
     });
     els.intensity.style.setProperty('--fill', '100%');
 
@@ -530,6 +717,9 @@
       els.sheet.hidden = false;
     });
 
+    els.emptyCamera.addEventListener('click', function () { openCamera(state.facing); });
+    els.emptyFile.addEventListener('click', function () { els.fileInput.click(); });
+
     els.info.addEventListener('click', function () { els.infoSheet.hidden = false; });
 
     els.sheet.addEventListener('click', function (event) {
@@ -542,7 +732,6 @@
       els.sheet.hidden = true;
       if (action === 'camera') { openCamera(state.facing); }
       else if (action === 'file') { els.fileInput.click(); }
-      else if (action === 'sample') { openSample(); }
     });
 
     els.infoSheet.addEventListener('click', function (event) {
@@ -576,7 +765,7 @@
       pressTimer = setTimeout(function () { setCompare(true); }, 180);
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
-      stage.addEventListener(name, function (event) {
+      stage.addEventListener(name, function () {
         clearTimeout(pressTimer);
         var held = state.compareActive;
         setCompare(false);
@@ -584,33 +773,17 @@
           var video = state.source.el;
           if (video.paused) { video.play().catch(function () {}); } else { video.pause(); }
         }
-        void event;
       });
     });
 
+    window.addEventListener('resize', requestRender);
+    window.addEventListener('orientationchange', function () { setTimeout(requestRender, 120); });
+
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && state.recording) { stopRecording(); }
+      if (document.hidden) { stopLive(); }
+      else { syncLoop(); requestRender(); }
     });
-  }
-
-  /* ------------------------------------------------------------------- loop */
-  var lastStillKey = '';
-
-  function loop() {
-    if (renderer && state.source) {
-      var still = state.source.kind === 'image';
-      var key = state.presetIndex + '|' + state.intensity + '|' + (state.compareActive ? 1 : 0) + '|' +
-        els.canvas.clientWidth + 'x' + els.canvas.clientHeight;
-      if (still && key === lastStillKey) {
-        requestAnimationFrame(loop);
-        return;
-      }
-      lastStillKey = still ? key : '';
-      var mirror = state.source.kind === 'camera' && state.facing === 'user';
-      renderer.setMirror(mirror);
-      renderer.render(state.source.el, { fit: state.source.kind === 'camera' ? 'cover' : 'contain' });
-    }
-    requestAnimationFrame(loop);
   }
 
   /* ------------------------------------------------------------------- main */
@@ -618,22 +791,24 @@
     try {
       renderer = new LutRenderer(els.canvas);
     } catch (error) {
-      toast('이 브라우저에서는 WebGL을 사용할 수 없습니다', 5000);
+      showEmpty('WebGL을 사용할 수 없습니다', '이 브라우저에서는 카메라 필터를 그릴 수 없습니다.', false);
       console.error(error);
       return;
     }
     bind();
+    updateShutterAppearance();
+    els.flip.disabled = true;
+
+    // camera first (it is what the user came for), LUTs in parallel
+    var camera = openCamera('environment');
     try {
       await loadLuts();
     } catch (error) {
       toast('프리셋을 불러오지 못했습니다', 4000);
       console.error(error);
     }
-    await openSample();
-    requestAnimationFrame(loop);
-
-    var params = new URLSearchParams(location.search);
-    if (params.get('camera') === '1') { openCamera('environment'); }
+    await camera;
+    requestRender();
   }
 
   if (document.readyState === 'loading') {

@@ -8,7 +8,6 @@ Outputs
   luts/*.cube                        -> shared, also copied into the iOS app bundle
   web/luts/*.png                     -> 2D-packed atlas for WebGL (33 x 1089)
   web/luts/manifest.json             -> what the web app loads
-  web/luts/preview-*.jpg             -> sample previews rendered from before.jpg
 """
 import json
 import os
@@ -20,7 +19,6 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 BASE_CUBE = os.path.join(ROOT, '..', 'dark-moody', 'dark_moody_reverse.cube')
-SAMPLE = os.path.join(ROOT, '..', 'dark-moody', 'before.jpg')
 
 LUT_DIR = os.path.join(ROOT, 'luts')
 WEB_LUT_DIR = os.path.join(ROOT, 'web', 'luts')
@@ -204,7 +202,6 @@ def main():
         os.makedirs(d, exist_ok=True)
     size, base = load_cube(BASE_CUBE)
     print('base LUT %dx%dx%d' % (size, size, size))
-    sample = np.asarray(Image.open(SAMPLE).convert('RGB'), dtype=np.float64) / 255.0
     manifest = []
     for slug, name, fn, note in PRESETS:
         lut = np.clip(fn(base), 0, 1)
@@ -212,18 +209,14 @@ def main():
         save_atlas_png(os.path.join(WEB_LUT_DIR, slug + '.png'), lut)
         shutil.copyfile(os.path.join(LUT_DIR, slug + '.cube'),
                         os.path.join(IOS_LUT_DIR, slug + '.cube'))
-        preview = apply_lut(sample, lut)
-        Image.fromarray((preview * 255).round().astype(np.uint8)).save(
-            os.path.join(WEB_LUT_DIR, 'preview-' + slug + '.jpg'), quality=82, optimize=True)
         manifest.append({'id': slug, 'name': name, 'note': note,
                          'cube': 'luts/%s.cube' % slug,
                          'atlas': 'luts/%s.png' % slug,
-                         'preview': 'luts/preview-%s.jpg' % slug,
                          'size': int(size)})
         print('  %-14s black %s  mid %s  spec %s' % (
             slug, np.round(lut[0, 0, 0], 3), np.round(lut[16, 16, 16], 3), np.round(lut[-1, -1, -1], 3)))
     with open(os.path.join(WEB_LUT_DIR, 'manifest.json'), 'w') as f:
-        json.dump({'version': 1, 'size': int(size), 'presets': manifest}, f, ensure_ascii=False, indent=2)
+        json.dump({'version': 2, 'size': int(size), 'presets': manifest}, f, ensure_ascii=False, indent=2)
     print('wrote %d presets' % len(manifest))
 
 

@@ -8,11 +8,28 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Dark Moody Camera</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=5">
+<!-- LUT atlases start downloading before the manifest is parsed, so the first
+     preset is ready as soon as the shader is. -->
+<link rel="preload" as="image" href="luts/dark-moody.png?v=6">
+<link rel="preload" as="image" href="luts/rich-black.png?v=6">
+<link rel="preload" as="image" href="luts/warm-espresso.png?v=6">
+<link rel="preload" as="image" href="luts/film-matte.png?v=6">
+<link rel="stylesheet" href="css/app.css?v=6">
 </head>
 <body>
 <div id="app">
   <canvas id="view" class="view"></canvas>
+
+  <div id="empty" class="empty">
+    <div class="empty-inner">
+      <p id="emptyTitle" class="empty-title">카메라 준비 중</p>
+      <p id="emptyBody" class="empty-body">잠시만 기다려 주세요.</p>
+      <div class="empty-actions">
+        <button id="emptyCamera" class="empty-btn" type="button">카메라 켜기</button>
+        <button id="emptyFile" class="empty-btn quiet" type="button">사진 · 영상 불러오기</button>
+      </div>
+    </div>
+  </div>
 
   <header class="top">
     <button id="btnCompare" class="ghost" type="button">원본</button>
@@ -31,7 +48,6 @@
     <div class="modes" role="tablist" aria-label="모드">
       <button class="mode on" data-mode="photo" role="tab" type="button" aria-selected="true">사진</button>
       <button class="mode" data-mode="video" role="tab" type="button" aria-selected="false">영상</button>
-      <span id="sourceLabel" class="source-label">샘플</span>
     </div>
 
     <div id="presets" class="presets" role="tablist" aria-label="프리셋"></div>
@@ -53,7 +69,6 @@
     <div class="sheet-panel">
       <button class="sheet-item" data-action="camera" type="button">카메라</button>
       <button class="sheet-item" data-action="file" type="button">사진 · 영상 불러오기</button>
-      <button class="sheet-item" data-action="sample" type="button">샘플 사진</button>
       <button class="sheet-item subtle" data-action="close" type="button">닫기</button>
     </div>
   </div>
@@ -62,7 +77,7 @@
     <div class="sheet-panel info-panel">
       <p class="info-title">Dark Moody Camera</p>
       <p class="info-body">editalacademy.com의 Dark Moody 프리셋을 역설계한 33x33x33 3D LUT입니다. 원본 대비 픽셀 오차 1.1%.</p>
-      <p class="info-body">카메라는 후면 4K, 무음 캡처. 영상 모드에서는 필터가 입혀진 채로 녹화됩니다.</p>
+      <p class="info-body">카메라는 FHD, 무음 캡처. 영상 모드에서는 필터가 입혀진 채로 녹화됩니다.</p>
       <p class="info-body dim">iPhone은 HTTPS에서만 카메라를 엽니다.</p>
       <button class="sheet-item" data-action="close-info" type="button">닫기</button>
     </div>
@@ -87,7 +102,7 @@
 
   <input id="fileInput" type="file" accept="image/*,video/*" hidden>
 </div>
-<script src="js/lut-renderer.js?v=5"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/lut-renderer.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>
