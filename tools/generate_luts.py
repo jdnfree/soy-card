@@ -62,9 +62,13 @@ def save_cube(path, lut, title):
 
 
 def save_atlas_png(path, lut):
-    """2D-packed atlas: width = N (blue across x), height = N*N (y = r*N + g)."""
+    """2D-packed atlas: width = N (blue across x), height = N*N (y = r*N + g).
+
+    `lut` is indexed [r][g][b], so flattening the first two axes gives exactly
+    row = r*N + g with blue as the column index.
+    """
     n = lut.shape[0]
-    atlas = lut.transpose(0, 2, 1, 3).reshape(n * n, n, 3)  # rows: r*N+g, cols: b
+    atlas = lut.reshape(n * n, n, 3)
     img = Image.fromarray(np.clip(atlas * 255.0 + 0.5, 0, 255).astype(np.uint8), 'RGB')
     img.save(path, optimize=True)
 

@@ -1,6 +1,16 @@
 (function () {
   'use strict';
 
+  // Diagnostics: keeps a short list of runtime failures so the page can be
+  // health-checked without a console (window.__errors.length === 0 means clean).
+  window.__errors = [];
+  window.addEventListener('error', function (event) {
+    window.__errors.push(String(event.message || 'error'));
+  });
+  window.addEventListener('unhandledrejection', function (event) {
+    window.__errors.push('rejection: ' + String(event.reason));
+  });
+
   var $ = function (sel) { return document.querySelector(sel); };
 
   var els = {
