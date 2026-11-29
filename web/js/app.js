@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '19';
+  var VERSION = '20';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -137,6 +137,26 @@
   function preloadCat(cat) {
     var ids = state.presets.filter(function (p) { return p.cat === cat; }).map(function (p) { return p.id; });
     return Promise.all(ids.map(function (id) { return ensureLut(id).catch(function () { return null; }); }));
+  }
+
+  function renderHero() {
+    var box = document.getElementById('heroThumbs');
+    if (!box) { return; }
+    var picks = ['dark-moody-presets', 'golden-presets', 'clean-presets', 'candy-preset', 'night-drive', 'rich-black-presets'];
+    box.innerHTML = '';
+    picks.forEach(function (id) {
+      var p = state.byId[id];
+      if (!p) { return; }
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('data-id', id);
+      b.innerHTML = '<img src="' + p.thumb + '?v=' + VERSION + '" alt="" loading="lazy" decoding="async">';
+      b.addEventListener('click', function () {
+        selectPreset(id, false);
+        Array.prototype.forEach.call(box.children, function (n) { n.classList.toggle('on', n === b); });
+      });
+      box.appendChild(b);
+    });
   }
 
   /* -------------------------------------------------------------------- UI */
@@ -386,7 +406,7 @@
       cameraFailure('카메라를 열 수 없습니다', '브라우저에서 사진을 불러와 필터를 적용할 수 있습니다.', '이 브라우저에서는 카메라를 열 수 없습니다');
       return;
     }
-    if (!state.source) { showEmpty('카메라를 여는 중', '권한을 허용해 주세요.', true); }
+    if (!state.source) { showEmpty('카메라를 켜는 중', '권한을 허용해 주세요.', true); }
     try {
       var stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: wanted }, width: { ideal: 1920 }, height: { ideal: 1080 } },
@@ -938,15 +958,17 @@
     bindSplit();
     updateSaveMeta();
 
-    var camera = openCamera('environment').catch(function () {});
+    // Landing first. A camera prompt on arrival is the fastest way to lose
+    // ad traffic, so the permission dialog opens only when the visitor asks.
+    showEmpty('한 번 누르면, 프로 톤', '43가지 프리셋. 사진을 고르면 바로 입혀집니다.', false);
 
     try {
       await loadManifest();
     } catch (e) {
       showEmpty('프리셋을 불러오지 못했습니다', '잠시 후 새로고침해 주세요.', false);
-      await camera;
       return;
     }
+    renderHero();
 
     renderCats();
     var savedCat = null;
@@ -957,7 +979,6 @@
     // first preset is ready before the camera finishes, so the view is never blank
     await selectPreset('dark-moody-presets', false);
     preloadCat(state.cat);
-    await camera;
     requestRender();
 
     // warm the next category in the background
