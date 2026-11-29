@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '6';
+  var VERSION = '7';
 
   // Diagnostics: keeps a short list of runtime failures so the page can be
   // health-checked without a console (window.__errors.length === 0 means clean).
