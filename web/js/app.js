@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '7';
+  var VERSION = '8';
 
   // Diagnostics: keeps a short list of runtime failures so the page can be
   // health-checked without a console (window.__errors.length === 0 means clean).
@@ -792,6 +792,39 @@
         }
       });
     });
+
+    // iOS Safari keeps pinch-zooming the whole page even with user-scalable=no,
+    // and the browser's zoom cannot be scaled back down from inside the page,
+    // so the gesture has to be refused before it starts. Safari reports a
+    // pinch as its own `gesture*` events; other engines only send the touches.
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (name) {
+      document.addEventListener(name, function (event) { event.preventDefault(); }, { passive: false });
+    });
+
+    document.addEventListener('touchstart', function (event) {
+      if (event.touches.length > 1) { event.preventDefault(); }
+    }, { passive: false, capture: true });
+
+    document.addEventListener('touchmove', function (event) {
+      if (event.touches.length > 1) { event.preventDefault(); }
+    }, { passive: false, capture: true });
+
+    // Double tap: the second tap inside 300ms is refused so Safari cannot zoom.
+    // Cancelling its touchend would also cancel the tap's click, so anything
+    // that is meant to be pressed keeps its taps — touch-action in the CSS
+    // already covers double-tap zoom there.
+    var lastTapAt = 0;
+    document.addEventListener('touchend', function (event) {
+      if (event.touches.length) { return; }
+      var now = Date.now();
+      var isDoubleTap = now - lastTapAt < 300;
+      lastTapAt = now;
+      if (!isDoubleTap) { return; }
+      var target = event.target;
+      if (target && target.closest &&
+          target.closest('button, input, label, a, [role="tab"], .sheet-item')) { return; }
+      event.preventDefault();
+    }, { passive: false });
 
     window.addEventListener('resize', requestRender);
     window.addEventListener('orientationchange', function () { setTimeout(requestRender, 120); });

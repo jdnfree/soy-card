@@ -19,11 +19,25 @@ html, body {
   overscroll-behavior: none;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body { overflow: hidden; }
 
 #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+/* iOS Safari ignores user-scalable=no and still blows the page up, and a zoom
+   made by the browser cannot be undone from inside the page. So the shell keeps
+   the gestures for itself: touch-action turns double-tap-to-zoom off, and
+   app.js cancels the pinch (Safari gesture events and two-finger touches).
+   Controls that need a gesture of their own are left out of the blanket rule
+   below: the preset strip pans sideways, the intensity slider takes the drag. */
+html, body, #app, .top, .dock { touch-action: manipulation; }
+
+button, label, input, .preset, .mode, .sheet-item, .ghost, .side, .shutter, .empty-btn {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
 
 .view {
   position: absolute;
@@ -224,6 +238,9 @@ body { overflow: hidden; }
   -webkit-overflow-scrolling: touch;
   margin: 0 -16px;
   padding: 0 16px;
+  touch-action: pan-x;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .presets::-webkit-scrollbar { display: none; }
@@ -273,6 +290,8 @@ input[type="range"] {
   flex: 1 1 auto;
   height: 22px;
   background: transparent;
+  /* a horizontal drag belongs to the thumb, not to a browser pan */
+  touch-action: pan-y;
 }
 
 input[type="range"]::-webkit-slider-runnable-track {
