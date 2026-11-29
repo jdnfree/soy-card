@@ -83,6 +83,16 @@
 
   function pad(n) { return n < 10 ? '0' + n : String(n); }
 
+  // Lightweight timing marks (read back with performance.getEntriesByName).
+  function mark(name) {
+    try { performance.mark(name); } catch (e) { /* unsupported */ }
+  }
+
+  // Invariants the page can be health-checked with: __frames counts paints and
+  // __uploads counts source texture uploads.
+  window.__frames = 0;
+  window.__lastRenderMs = 0;
+
   function stamp() {
     var d = new Date();
     return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' +
@@ -188,10 +198,13 @@
     var isCamera = source.kind === 'camera';
     var mirror = isCamera && state.facing === 'user';
     renderer.setMirror(mirror);
+    var started = performance.now();
     renderer.render(source.el, {
       fit: isCamera ? 'cover' : 'contain',
       maxLongSide: isCamera ? MAX_PREVIEW_CAMERA : MAX_PREVIEW_IMAGE
     });
+    window.__lastRenderMs = Math.round((performance.now() - started) * 100) / 100;
+    window.__frames += 1;
   }
 
   function liveTick() {
@@ -237,6 +250,7 @@
     els.flip.disabled = source.kind !== 'camera';
     updateShutterAppearance();
     requestRender();
+    if (source.kind === 'image') { mark('dm-photo-ready'); }
   }
 
   function revokeSourceURL() {
@@ -344,6 +358,7 @@
   }
 
   async function openImageFile(file) {
+    mark('dm-photo-select');
     var url = URL.createObjectURL(file);
     var previousURL = state.objectURL;
     var img = new Image();
@@ -357,10 +372,12 @@
       toast('이 사진은 열 수 없습니다', 3000);
       return;
     }
+    mark('dm-photo-decoded');
     cleanPreviousSource();
     state.objectURL = url;
     if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
     var preview = imagePreviewCanvas(img);
+    mark('dm-photo-preview');
     setSource({
       kind: 'image',
       el: preview,

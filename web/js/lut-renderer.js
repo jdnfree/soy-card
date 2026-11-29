@@ -300,6 +300,11 @@
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
       this.uploadedSource = source;
+      this.uploads = (this.uploads || 0) + 1;
+      // the on-screen renderer (not the one-shot export one)
+      if (!this.preserveDrawingBuffer) {
+        global.__previewUploads = (global.__previewUploads || 0) + 1;
+      }
     }
 
     gl.activeTexture(gl.TEXTURE1);
