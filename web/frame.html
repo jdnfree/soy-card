@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moody Studio frame test</title>
+<style>
+  html,body{margin:0;height:100%;background:#050506;display:grid;place-items:center;font:12px -apple-system,system-ui,sans-serif;color:#7C827E}
+  .wrap{position:relative;outline:1px solid #22262A}
+  iframe{border:0;display:block;background:#000}
+  .lab{position:absolute;left:2px;top:-20px;letter-spacing:.08em}
+</style></head>
+<body>
+<div class="wrap"><span class="lab" id="lab"></span><iframe id="f" allow="camera; microphone; fullscreen"></iframe></div>
+<script>
+  var p = new URLSearchParams(location.search);
+  var w = +(p.get('w') || 390), h = +(p.get('h') || 844);
+  var f = document.getElementById('f');
+  f.width = w; f.height = h;
+  f.src = './index.html';
+  document.getElementById('lab').textContent = w + '×' + h + (p.get('label') ? ' ' + p.get('label') : '');
+</script>
+</body></html>
