@@ -16,7 +16,7 @@
   --radius:14px;
   --radius-sm:10px;
   --top:60px;
-  --rail:264px;
+  --rail:280px;
   --panel:296px;
   --strip:150px;
   --font:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic","맑은 고딕","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -206,6 +206,8 @@ h1,h2,h3,p{margin:0}
   min-height:0;display:flex;flex-direction:column;
 }
 .panel-scroll{padding:20px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:18px}
+.panel .save-card{margin-top:auto}
+.panel .tips{margin-bottom:2px}
 .preset-cat{font-size:11px;letter-spacing:.16em;color:var(--accent);text-transform:uppercase}
 .preset-head h2{font-size:21px;font-weight:650;margin-top:6px;letter-spacing:-.03em}
 .preset-note{color:var(--muted);font-size:12.5px;margin-top:6px;line-height:1.5;word-break:keep-all}
