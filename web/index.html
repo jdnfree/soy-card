@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0B0B0D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Dark Moody Camera</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="view" class="view"></canvas>
+
+  <header class="top">
+    <button id="btnCompare" class="ghost" type="button">원본</button>
+    <div class="brand">DARK MOODY</div>
+    <button id="btnInfo" class="ghost" type="button">정보</button>
+  </header>
+
+  <div id="recBadge" class="rec" hidden>
+    <span class="rec-dot"></span>
+    <span id="recTime">00:00</span>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <footer class="dock">
+    <div class="modes" role="tablist" aria-label="모드">
+      <button class="mode on" data-mode="photo" role="tab" type="button" aria-selected="true">사진</button>
+      <button class="mode" data-mode="video" role="tab" type="button" aria-selected="false">영상</button>
+      <span id="sourceLabel" class="source-label">샘플</span>
+    </div>
+
+    <div id="presets" class="presets" role="tablist" aria-label="프리셋"></div>
+
+    <div class="intensity">
+      <label for="intensity">강도</label>
+      <input id="intensity" type="range" min="0" max="100" step="1" value="100">
+      <span id="intensityOut" class="value">100</span>
+    </div>
+
+    <div class="actions">
+      <button id="btnLibrary" class="side" type="button">라이브러리</button>
+      <button id="btnShutter" class="shutter" type="button" aria-label="촬영"></button>
+      <button id="btnFlip" class="side" type="button">전환</button>
+    </div>
+  </footer>
+
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-panel">
+      <button class="sheet-item" data-action="camera" type="button">카메라</button>
+      <button class="sheet-item" data-action="file" type="button">사진 · 영상 불러오기</button>
+      <button class="sheet-item" data-action="sample" type="button">샘플 사진</button>
+      <button class="sheet-item subtle" data-action="close" type="button">닫기</button>
+    </div>
+  </div>
+
+  <div id="info" class="sheet" hidden>
+    <div class="sheet-panel info-panel">
+      <p class="info-title">Dark Moody Camera</p>
+      <p class="info-body">editalacademy.com의 Dark Moody 프리셋을 역설계한 33x33x33 3D LUT입니다. 원본 대비 픽셀 오차 1.1%.</p>
+      <p class="info-body">카메라는 후면 4K, 무음 캡처. 영상 모드에서는 필터가 입혀진 채로 녹화됩니다.</p>
+      <p class="info-body dim">iPhone은 HTTPS에서만 카메라를 엽니다.</p>
+      <button class="sheet-item" data-action="close-info" type="button">닫기</button>
+    </div>
+  </div>
+
+  <div id="result" class="sheet" hidden>
+    <div class="sheet-panel result-panel">
+      <div class="result-head">
+        <div id="resultPreview" class="result-preview"></div>
+        <div class="result-meta">
+          <p id="resultName" class="result-name"></p>
+          <p class="result-hint">사진첩에 담으려면 공유를 누르세요</p>
+        </div>
+      </div>
+      <div class="result-actions">
+        <button id="resultShare" class="sheet-item" type="button">공유</button>
+        <button id="resultSave" class="sheet-item" type="button">다운로드</button>
+        <button id="resultClose" class="sheet-item subtle" type="button">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <input id="fileInput" type="file" accept="image/*,video/*" hidden>
+</div>
+<script src="js/lut-renderer.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
