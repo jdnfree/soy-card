@@ -45,12 +45,16 @@ struct MetalPreviewView: UIViewRepresentable {
             let device = MTLCreateSystemDefaultDevice()
             self.device = device
             self.commandQueue = device?.makeCommandQueue()
+            let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+            self.colorSpace = space
             if let device {
-                self.ciContext = CIContext(mtlDevice: device, options: [.cacheIntermediates: true])
+                self.ciContext = CIContext(mtlDevice: device,
+                                           options: [.cacheIntermediates: true,
+                                                     .workingColorSpace: space,
+                                                     .outputColorSpace: space])
             } else {
                 self.ciContext = CIContext(options: nil)
             }
-            self.colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
             super.init()
         }
 

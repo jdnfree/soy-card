@@ -14,11 +14,16 @@ final class CameraManager: NSObject, ObservableObject {
     @Published private(set) var isRecording = false
     @Published private(set) var isBusy = false
     @Published private(set) var recordingSeconds: TimeInterval = 0
+    /// 0...1 fill for the shutter ring, based on `maxRecordingSeconds`.
+    @Published private(set) var recordingProgress: Double = 0
     @Published private(set) var cameraPosition: AVCaptureDevice.Position = .back
     @Published private(set) var frameSize: CGSize = .zero
     @Published private(set) var authorizationStatus: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
     @Published var message: String?
     @Published var flashVisible = false
+    /// Thumbnail of the shot that just landed in Photos, for the corner pop.
+    @Published private(set) var lastSavedThumbnail: UIImage?
+    @Published private(set) var saveCount = 0
 
     // MARK: - Capture
 
@@ -111,13 +116,26 @@ final class CameraManager: NSObject, ObservableObject {
     // MARK: - Init
 
     override init() {
+        // Pin the working space to sRGB: the cubes were reverse-engineered from 8-bit
+        // sRGB stills, so grading and blending must happen in the same space to keep
+        // the tones predictable and the intensity ramp linear.
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        colorSpace = space
+        let options: [CIContextOption: Any] = [
+            .cacheIntermediates: false,
+            .workingColorSpace: space,
+            .outputColorSpace: space
+        ]
         if let device = MTLCreateSystemDefaultDevice() {
-            ciContext = CIContext(mtlDevice: device, options: [.cacheIntermediates: false])
+            ciContext = CIContext(mtlDevice: device, options: options)
         } else {
-            ciContext = CIContext(options: [.cacheIntermediates: false])
+            ciContext = CIContext(options: options)
         }
-        colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         super.init()
+        // Parse all four 33x33x33 cubes off the main thread at launch so the first
+        // preset switch does not stall the preview.
+        filterEngine.preload(Preset.all)
+        observeSessionInterruptions()
     }
 
     // MARK: - Session lifecycle
@@ -154,6 +172,36 @@ final class CameraManager: NSObject, ObservableObject {
             }
         }
         DispatchQueue.main.async { self.isRunning = false }
+    }
+
+    // MARK: - Interruptions
+
+    /// A call, Control Center, or a PiP takeover stops the session without telling us.
+    /// Recording cannot survive it, so finish the file and let the view show the pause.
+    private func observeSessionInterruptions() {
+        let center = NotificationCenter.default
+        _ = center.addObserver(forName: .AVCaptureSessionWasInterrupted,
+                               object: session,
+                               queue: .main) { [weak self] _ in
+            guard let self else { return }
+            if self.isRecording {
+                self.stopRecording()
+            }
+            self.isRunning = false
+            self.message = "카메라가 잠시 중단되었습니다."
+        }
+        _ = center.addObserver(forName: .AVCaptureSessionInterruptionEnded,
+                               object: session,
+                               queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.sessionQueue.async {
+                if !self.session.isRunning {
+                    self.session.startRunning()
+                }
+                let running = self.session.isRunning
+                DispatchQueue.main.async { self.isRunning = running }
+            }
+        }
     }
 
     private func configureSession() {
@@ -195,6 +243,10 @@ final class CameraManager: NSObject, ObservableObject {
     }
 
     func switchCamera() {
+        guard !isRecording else {
+            message = "녹화 중에는 카메라를 전환할 수 없습니다."
+            return
+        }
         sessionQueue.async { [weak self] in
             guard let self, let currentInput = self.videoInput else { return }
             let newPosition: AVCaptureDevice.Position = self.devicePosition == .back ? .front : .back
@@ -249,6 +301,9 @@ final class CameraManager: NSObject, ObservableObject {
                 }
             }
             self.session.commitConfiguration()
+            // Re-apply rotation/mirroring: committing a new input can rebuild the
+            // video connection and drop the rotation set at start-up.
+            self.configureConnections()
         }
     }
 
@@ -386,6 +441,7 @@ final class CameraManager: NSObject, ObservableObject {
             DispatchQueue.main.async {
                 self.isRecording = true
                 self.recordingSeconds = 0
+                self.recordingProgress = 0
                 self.beginTimer()
             }
         }
@@ -399,6 +455,7 @@ final class CameraManager: NSObject, ObservableObject {
             self.recordingStarted = false
             DispatchQueue.main.async {
                 self.isRecording = false
+                self.recordingProgress = 0
                 self.endTimer()
             }
             guard wasStarted else { return }
@@ -422,6 +479,7 @@ final class CameraManager: NSObject, ObservableObject {
             guard let self, let start = self.recordStartDate else { return }
             let elapsed = Date().timeIntervalSince(start)
             self.recordingSeconds = elapsed
+            self.recordingProgress = max(0, min(1, elapsed / self.maxRecordingSeconds))
             if elapsed >= self.maxRecordingSeconds {
                 self.stopRecording()
             }
@@ -442,15 +500,20 @@ final class CameraManager: NSObject, ObservableObject {
                 DispatchQueue.main.async {
                     self.isBusy = false
                     self.message = "사진첩 저장 권한이 필요합니다."
+                    Haptics.error()
                 }
                 return
             }
             PHPhotoLibrary.shared().performChanges({
                 PHAssetChangeRequest.creationRequestForAsset(from: image)
             }) { success, error in
+                if success {
+                    self.publishThumbnail(image)
+                }
                 DispatchQueue.main.async {
                     self.isBusy = false
                     self.message = success ? "사진첩에 저장했습니다." : (error?.localizedDescription ?? "저장하지 못했습니다.")
+                    if !success { Haptics.error() }
                 }
             }
         }
@@ -459,19 +522,49 @@ final class CameraManager: NSObject, ObservableObject {
     private func saveVideo(at url: URL) {
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
-                DispatchQueue.main.async { self.message = "사진첩 저장 권한이 필요합니다." }
+                DispatchQueue.main.async {
+                    self.message = "사진첩 저장 권한이 필요합니다."
+                    Haptics.error()
+                }
                 return
             }
             PHPhotoLibrary.shared().performChanges({
                 PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
             }) { success, error in
+                if success {
+                    // Grab the poster frame before the temp file goes away.
+                    self.publishVideoThumbnail(at: url)
+                }
                 DispatchQueue.main.async {
                     self.message = success ? "영상을 사진첩에 저장했습니다." : (error?.localizedDescription ?? "저장하지 못했습니다.")
                     if success {
                         try? FileManager.default.removeItem(at: url)
+                    } else {
+                        Haptics.error()
                     }
                 }
             }
+        }
+    }
+
+    // MARK: - Thumbnail
+
+    private func publishThumbnail(_ image: UIImage) {
+        let thumb = image.scaledDown(maxDimension: 160)
+        DispatchQueue.main.async {
+            self.lastSavedThumbnail = thumb
+            self.saveCount += 1
+        }
+    }
+
+    private func publishVideoThumbnail(at url: URL) {
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 320, height: 320)
+        let time = CMTime(seconds: 0.1, preferredTimescale: 600)
+        if let cgImage = try? generator.copyCGImage(at: time, actualTime: nil) {
+            publishThumbnail(UIImage(cgImage: cgImage))
         }
     }
 }

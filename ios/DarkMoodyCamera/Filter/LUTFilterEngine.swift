@@ -43,6 +43,17 @@ final class LUTFilterEngine {
         return parsed
     }
 
+    /// Parses every preset's cube off the main thread, so the first switch to a preset
+    /// does not spend a few hundred milliseconds on the main thread.
+    func preload(_ presets: [Preset]) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            for preset in presets {
+                _ = self.cube(named: preset.cubeResourceName)
+            }
+        }
+    }
+
     /// The `.cube` spec lists values with red varying fastest, which is also the
     /// order `CIColorCube` expects, so the values are copied straight through.
     static func parse(_ text: String) -> Cube? {
@@ -104,46 +115,36 @@ final class LUTFilterEngine {
         if amount >= 0.999 {
             return graded
         }
-        // Scale alpha (and premultiplied RGB) by the amount, then lay it over the original.
+        // Fade the graded result to alpha = amount, then lay it over the original.
+        // CIColorMatrix works on unpremultiplied values, so only the alpha vector may be
+        // scaled here: scaling RGB as well would multiply the colour by amount twice
+        // (amount * amount) and darken every intermediate strength.
         guard let matrix = CIFilter(name: "CIColorMatrix") else { return graded }
         matrix.setValue(graded, forKey: kCIInputImageKey)
-        matrix.setValue(CIVector(x: amount, y: 0, z: 0, w: 0), forKey: "inputRVector")
-        matrix.setValue(CIVector(x: 0, y: amount, z: 0, w: 0), forKey: "inputGVector")
-        matrix.setValue(CIVector(x: 0, y: 0, z: amount, w: 0), forKey: "inputBVector")
         matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: amount), forKey: "inputAVector")
-        matrix.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputBiasVector")
-        guard let scaled = matrix.outputImage else { return graded }
-        return scaled.composited(over: image)
+        guard let faded = matrix.outputImage else { return graded }
+        return faded.composited(over: image)
     }
 
     // MARK: - Video composition
 
-    /// Builds a composition that bakes the grade into playback and export,
-    /// rotating the frame by the track's preferred transform first.
+    /// Builds a composition that bakes the grade into playback and export.
+    ///
+    /// `AVMutableVideoComposition(asset:applyingCIFiltersWithHandler:)` hands the handler a
+    /// `sourceImage` that is already in display orientation (the render context transform is
+    /// applied) and sets `renderSize` / `frameDuration` from the track itself, so neither the
+    /// track's preferredTransform nor a fixed frame rate may be applied here: doing so rotates
+    /// portrait footage a second time and drops 60 fps media to 30 fps.
     func videoComposition(for asset: AVAsset, preset: Preset, intensity: CGFloat) -> AVMutableVideoComposition? {
-        guard let track = asset.tracks(withMediaType: .video).first else { return nil }
-
-        let transform = track.preferredTransform
-        let naturalRect = CGRect(origin: .zero, size: track.naturalSize)
-        let transformedRect = naturalRect.applying(transform)
-        let renderSize = CGSize(width: abs(transformedRect.width).rounded(),
-                                height: abs(transformedRect.height).rounded())
-        guard renderSize.width > 0, renderSize.height > 0 else { return nil }
-        let shift = CGAffineTransform(translationX: -transformedRect.origin.x,
-                                      y: -transformedRect.origin.y)
-        let outputRect = CGRect(origin: .zero, size: renderSize)
+        guard !asset.tracks(withMediaType: .video).isEmpty else { return nil }
         let engine = self
 
-        let composition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-            let oriented = request.sourceImage
-                .transformed(by: transform)
-                .transformed(by: shift)
-            let graded = engine.apply(oriented, preset: preset, intensity: intensity)
-            let cropped = graded.cropped(to: outputRect)
-            request.finish(with: cropped, context: nil)
+        return AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
+            let source = request.sourceImage
+            let graded = engine.apply(source, preset: preset, intensity: intensity)
+                .cropped(to: source.extent)
+            request.finish(with: graded, context: nil)
         })
-        composition.renderSize = renderSize
-        composition.frameDuration = CMTime(value: 1, timescale: 30)
-        return composition
     }
+
 }

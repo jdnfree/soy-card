@@ -22,8 +22,20 @@ struct LibraryView: View {
     @State private var refreshTask: Task<Void, Never>?
 
     private let engine = LUTFilterEngine.shared
-    private let context = CIContext(options: [.cacheIntermediates: false])
-    private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+
+    /// One rendering context for the whole view: a stored CIContext in a View struct
+    /// is rebuilt every time SwiftUI re-creates the value.
+    private static let ciContext: CIContext = {
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        return CIContext(options: [.cacheIntermediates: false,
+                                   .workingColorSpace: space,
+                                   .outputColorSpace: space])
+    }()
+
+    /// Preview renders stay small; only the saved copy is rendered at full size.
+    private static let previewMaxEdge: CGFloat = 1600
+
+    @Namespace private var presetNS
 
     private var preset: Preset {
         Preset.all[min(max(presetIndex, 0), Preset.all.count - 1)]
@@ -41,10 +53,13 @@ struct LibraryView: View {
                     previewArea
                     controls
                 }
-
+                .disabled(isWorking)
+            }
+            .overlay(alignment: .top) {
                 if isWorking {
-                    Color.black.opacity(0.45).ignoresSafeArea()
-                    ProgressView().tint(.white)
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                        .tint(Color.white.opacity(0.85))
                 }
             }
             .navigationTitle("")
@@ -52,10 +67,12 @@ struct LibraryView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
+                        Haptics.lightTap()
                         dismiss()
                     } label: {
-                        Text("닫기").font(Theme.label).foregroundColor(Theme.dim)
+                        Text("닫기").font(Theme.label).foregroundColor(Theme.labelDim)
                     }
+                    .accessibilityLabel("닫기")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -66,6 +83,7 @@ struct LibraryView: View {
                             .foregroundColor(canAct && !isWorking ? Theme.foreground : Theme.dim.opacity(0.5))
                     }
                     .disabled(!canAct || isWorking)
+                    .accessibilityLabel(primaryTitle)
                 }
             }
             .toolbarBackground(Theme.background, for: .navigationBar)
@@ -89,7 +107,7 @@ struct LibraryView: View {
                     .foregroundColor(Theme.foreground)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(Capsule().fill(Color(white: 0.10)))
+                    .background(.ultraThinMaterial, in: Capsule())
                     .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
                     .padding(.bottom, 150)
                     .onTapGesture { self.message = nil }
@@ -144,23 +162,30 @@ struct LibraryView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 20) {
-                    ForEach(Array(Preset.all.enumerated()), id: \.element.id) { index, item in
-                        PresetChip(preset: item, isSelected: index == presetIndex) {
-                            presetIndex = index
+            GlassPanel {
+                VStack(alignment: .leading, spacing: 12) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 20) {
+                            ForEach(Array(Preset.all.enumerated()), id: \.element.id) { index, item in
+                                PresetChip(preset: item,
+                                           isSelected: index == presetIndex,
+                                           namespace: presetNS) {
+                                    selectPreset(index)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 2)
+                        .padding(.trailing, 4)
+                    }
+
+                    MinimalSlider(title: "강도",
+                                  value: $intensity,
+                                  range: 0...1,
+                                  display: "\(Int((intensity * 100).rounded()))") { editing in
+                        if !editing {
+                            applyChanges(rebuildPlayer: true)
                         }
                     }
-                }
-                .padding(.horizontal, 16)
-            }
-
-            MinimalSlider(title: "강도",
-                          value: $intensity,
-                          range: 0...1,
-                          display: "\(Int((intensity * 100).rounded()))") { editing in
-                if !editing {
-                    applyChanges(rebuildPlayer: true)
                 }
             }
             .padding(.horizontal, 16)
@@ -171,8 +196,9 @@ struct LibraryView: View {
                              photoLibrary: .shared()) {
                     Text("다른 파일")
                         .font(Theme.label)
-                        .foregroundColor(Theme.dim)
+                        .foregroundColor(Theme.labelDim)
                 }
+                .accessibilityLabel("다른 사진이나 영상 고르기")
                 Spacer()
                 if hasVideo {
                     Text("내보내기는 처음부터 끝까지 재생하며 저장합니다")
@@ -190,7 +216,12 @@ struct LibraryView: View {
     // MARK: - Loading
 
     private func load(_ item: PhotosPickerItem) {
-        guard let identifier = item.itemIdentifier else { return }
+        // Clear so picking the same item again still fires onChange.
+        defer { pickerItem = nil }
+        guard let identifier = item.itemIdentifier else {
+            message = "이 항목의 사진첩 식별자를 읽지 못했습니다. 사진첩 접근을 허용해 주세요."
+            return
+        }
         isWorking = true
         Task {
             let status = await requestReadAccess()
@@ -281,6 +312,15 @@ struct LibraryView: View {
 
     // MARK: - Rendering
 
+    private func selectPreset(_ index: Int) {
+        let clamped = min(max(index, 0), Preset.all.count - 1)
+        guard clamped != presetIndex else { return }
+        Haptics.select()
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            presetIndex = clamped
+        }
+    }
+
     private func scheduleStillRefresh() {
         refreshTask?.cancel()
         refreshTask = Task {
@@ -304,9 +344,19 @@ struct LibraryView: View {
     private func renderStillPreview() {
         guard let stillImage, let cgImage = stillImage.cgImage else { return }
         let input = CIImage(cgImage: cgImage)
-        let graded = engine.apply(input, preset: preset, intensity: CGFloat(intensity))
-        guard let output = context.createCGImage(graded, from: input.extent) else { return }
+        let source = LibraryView.downscaled(input, maxEdge: LibraryView.previewMaxEdge)
+        let graded = engine.apply(source, preset: preset, intensity: CGFloat(intensity))
+        guard let output = LibraryView.ciContext.createCGImage(graded, from: source.extent) else { return }
         previewImage = UIImage(cgImage: output, scale: 1, orientation: .up)
+    }
+
+    /// Keeps preview renders cheap: a 48MP original never renders full size just to be shown.
+    private static func downscaled(_ image: CIImage, maxEdge: CGFloat) -> CIImage {
+        let extent = image.extent
+        let longest = max(extent.width, extent.height)
+        guard longest.isFinite, longest > maxEdge, longest > 0 else { return image }
+        let factor = maxEdge / longest
+        return image.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
     }
 
     private func rebuildPlayer() {
@@ -341,13 +391,44 @@ struct LibraryView: View {
     }
 
     private func saveStill() {
-        guard let previewImage else { return }
+        guard let stillImage, let cgImage = stillImage.cgImage else { return }
+        let preset = self.preset
+        let intensityValue = CGFloat(intensity)
         isWorking = true
         Task {
-            let saved = await LibraryView.saveImageToLibrary(previewImage)
+            let rendered = await LibraryView.renderFullSize(cgImage,
+                                                            preset: preset,
+                                                            intensity: intensityValue)
+            guard let rendered else {
+                await MainActor.run {
+                    isWorking = false
+                    message = "사진을 만들지 못했습니다."
+                    Haptics.error()
+                }
+                return
+            }
+            let saved = await LibraryView.saveImageToLibrary(rendered)
             await MainActor.run {
                 isWorking = false
                 message = saved ? "사진첩에 저장했습니다." : "저장하지 못했습니다."
+                if saved { Haptics.success() } else { Haptics.error() }
+            }
+        }
+    }
+
+    /// The saved copy is graded at the original resolution, off the main thread.
+    private static func renderFullSize(_ cgImage: CGImage,
+                                       preset: Preset,
+                                       intensity: CGFloat) async -> UIImage? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<UIImage?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let input = CIImage(cgImage: cgImage)
+                let graded = LUTFilterEngine.shared.apply(input, preset: preset, intensity: intensity)
+                guard let output = LibraryView.ciContext.createCGImage(graded, from: input.extent) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: UIImage(cgImage: output))
             }
         }
     }
@@ -368,11 +449,13 @@ struct LibraryView: View {
                 await MainActor.run {
                     isWorking = false
                     message = saved ? "영상을 사진첩에 저장했습니다." : "저장하지 못했습니다."
+                    if saved { Haptics.success() } else { Haptics.error() }
                 }
             } catch {
                 await MainActor.run {
                     isWorking = false
                     message = (error as? LocalizedError)?.errorDescription ?? "내보내지 못했습니다."
+                    Haptics.error()
                 }
             }
         }
@@ -448,6 +531,9 @@ struct LibraryView: View {
                 PHPhotoLibrary.shared().performChanges({
                     PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
                 }) { success, _ in
+                    if success {
+                        try? FileManager.default.removeItem(at: url)
+                    }
                     continuation.resume(returning: success)
                 }
             }

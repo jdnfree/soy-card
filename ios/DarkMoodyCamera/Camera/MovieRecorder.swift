@@ -25,6 +25,7 @@ final class MovieRecorder {
     private var audioInput: AVAssetWriterInput?
     private var outputURL: URL?
     private var framesWritten = 0
+    private var sessionStart: CMTime?
     private let lock = NSLock()
 
     var isActive: Bool {
@@ -98,6 +99,7 @@ final class MovieRecorder {
         self.audioInput = audioAdded ? audio : nil
         self.outputURL = url
         self.framesWritten = 0
+        self.sessionStart = time
         lock.unlock()
     }
 
@@ -116,10 +118,15 @@ final class MovieRecorder {
 
     func append(_ buffer: CVPixelBuffer, at time: CMTime) {
         lock.lock()
+        let writer = self.writer
         let adaptor = self.adaptor
         let input = self.videoInput
+        let start = self.sessionStart
         lock.unlock()
-        guard let adaptor, let input, input.isReadyForMoreMediaData else { return }
+        guard let writer, writer.status == .writing,
+              let adaptor, let input, input.isReadyForMoreMediaData,
+              time.isNumeric else { return }
+        if let start, CMTimeCompare(time, start) < 0 { return }
         if adaptor.append(buffer, withPresentationTime: time) {
             lock.lock()
             framesWritten += 1
@@ -128,9 +135,14 @@ final class MovieRecorder {
     }
 
     func appendAudio(_ sampleBuffer: CMSampleBuffer) {
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         lock.lock()
+        let writer = self.writer
         let input = audioInput
+        let start = sessionStart
         lock.unlock()
+        guard let writer, writer.status == .writing, pts.isNumeric else { return }
+        guard let start, CMTimeCompare(pts, start) >= 0 else { return }
         guard let input, input.isReadyForMoreMediaData else { return }
         input.append(sampleBuffer)
     }
@@ -182,6 +194,7 @@ final class MovieRecorder {
         self.adaptor = nil
         self.audioInput = nil
         self.outputURL = nil
+        self.sessionStart = nil
         lock.unlock()
         writer?.cancelWriting()
         if let url {
