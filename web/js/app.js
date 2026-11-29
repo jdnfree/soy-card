@@ -1,13 +1,18 @@
 (function () {
   'use strict';
 
-  var VERSION = '21';
+  var VERSION = '22';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
   var MAX_PREVIEW_IMAGE = 1600;
   var MAX_PREVIEW_CAMERA = 1440;
   var LICENSES = ['STUDIO-DEMO'];
+  // One representative per category, so the first screen shows the whole
+  // tonal range instead of ten dark presets in a row.
+  var FEATURED = ['dark-moody-presets', 'vintage-film-presets', 'golden-presets', 'clean-presets',
+                  'dreamy-presets', 'candy-preset', 'forest-presets', 'selfie-presets', 'night-drive'];
+  var SAMPLE = 'samples/cafe.jpg';
 
   window.__errors = [];
   window.addEventListener('error', function (e) { window.__errors.push(String(e.message || 'error')); });
@@ -24,6 +29,10 @@
     empty: $('#empty'), emptyTitle: $('#emptyTitle'), emptyBody: $('#emptyBody'),
     emptyCamera: $('#emptyCamera'), emptyFile: $('#emptyFile'),
     cats: $('#cats'), chips: $('#chips'), presets: $('#presets'),
+    railChips: $('#railChips'), presetGrid: $('#presetGrid'), sampleCta: $('#sampleCta'),
+    saveSheet: $('#saveSheet'), saveFree: $('#saveFree'), saveOriginal: $('#saveOriginal'),
+    saveFreeMeta: $('#saveFreeMeta'), saveProMeta: $('#saveProMeta'),
+    saveProBadge: $('#saveProBadge'), saveSheetTitle: $('#saveSheetTitle'), saveSheetClose: $('#saveSheetClose'),
     presetName: $('#presetName'), presetNote: $('#presetNote'), presetCat: $('#presetCat'),
     intensity: $('#intensity'), intOut: $('#intOut'),
     compare: $('#btnCompare'), cmpLabel: $('#cmpLabel'),
@@ -163,34 +172,43 @@
   function renderCats() {
     els.cats.innerHTML = '';
     els.chips.innerHTML = '';
+    if (els.railChips) { els.railChips.innerHTML = ''; }
     var counts = {};
     state.presets.forEach(function (p) { counts[p.cat] = (counts[p.cat] || 0) + 1; });
-    var allBtn = document.createElement('button');
-    allBtn.type = 'button'; allBtn.className = 'cat' + (state.cat === 'all' ? ' on' : '');
-    allBtn.setAttribute('role', 'tab');
-    allBtn.innerHTML = '<span>전체</span><span class="cat-n">' + state.presets.length + '</span>';
-    allBtn.addEventListener('click', function () { setCat('all'); });
-    els.cats.appendChild(allBtn);
-    state.cats.forEach(function (c) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'cat' + (c.id === state.cat ? ' on' : '');
-      b.setAttribute('role', 'tab');
-      b.innerHTML = '<span>' + c.label + '</span><span class="cat-n">' + (counts[c.id] || 0) + '</span>';
-      b.addEventListener('click', function () { setCat(c.id); });
-      els.cats.appendChild(b);
 
-      var chip = document.createElement('button');
-      chip.type = 'button'; chip.className = 'chip' + (c.id === state.cat ? ' on' : '');
-      chip.textContent = c.label;
-      chip.setAttribute('role', 'tab');
-      chip.addEventListener('click', function () { setCat(c.id); });
-      els.chips.appendChild(chip);
+    var entries = [{ id: 'featured', label: '추천' }].concat(state.cats.filter(function (c) { return c.id !== 'all'; }));
+
+    entries.forEach(function (c) {
+      [els.chips, els.railChips].forEach(function (host) {
+        if (!host) { return; }
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip' + (c.id === state.cat ? ' on' : '');
+        chip.textContent = c.label;
+        chip.setAttribute('role', 'tab');
+        chip.setAttribute('aria-selected', c.id === state.cat ? 'true' : 'false');
+        chip.dataset.cat = c.id;
+        chip.addEventListener('click', function () { setCat(c.id); });
+        host.appendChild(chip);
+      });
     });
+    var allBtn = document.getElementById('btnAll');
+    if (allBtn) { allBtn.classList.toggle('on', state.cat === 'all'); }
+  }
+
+  function listFor(cat) {
+    if (cat === 'all') { return state.presets; }
+    if (cat === 'featured') {
+      return FEATURED.map(function (id) { return state.byId[id]; }).filter(Boolean);
+    }
+    return state.presets.filter(function (p) { return p.cat === cat; });
   }
 
   function renderPresets() {
-    var list = state.cat === 'all' ? state.presets : state.presets.filter(function (p) { return p.cat === state.cat; });
+    var list = listFor(state.cat);
     els.presets.innerHTML = '';
+    if (els.presetGrid) { els.presetGrid.innerHTML = ''; }
+
     list.forEach(function (p) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -198,19 +216,42 @@
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', p.id === state.activeId ? 'true' : 'false');
       b.dataset.id = p.id;
-      var lock = state.premium ? '' : '';
-      b.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" src="' + p.thumb + '?v=' + VERSION + '" alt="">' + lock + '</span>' +
+      b.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" src="' + p.thumb + '?v=' + VERSION + '" alt=""></span>' +
                     '<span class="pname">' + p.ko + '</span>';
       b.addEventListener('click', function () { selectPreset(p.id, true); });
       els.presets.appendChild(b);
+
+      if (els.presetGrid) {
+        var g = document.createElement('button');
+        g.type = 'button';
+        g.className = 'grid-card' + (p.id === state.activeId ? ' on' : '');
+        g.setAttribute('role', 'tab');
+        g.setAttribute('aria-selected', p.id === state.activeId ? 'true' : 'false');
+        g.dataset.id = p.id;
+        g.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" src="' + p.thumb + '?v=' + VERSION + '" alt=""></span>' +
+                      '<span class="pname">' + p.ko + '</span>';
+        g.addEventListener('click', function () { selectPreset(p.id, true); });
+        els.presetGrid.appendChild(g);
+      }
     });
   }
 
   function markPreset() {
-    Array.prototype.forEach.call(els.presets.children, function (node) {
-      var on = node.dataset.id === state.activeId;
-      node.classList.toggle('on', on);
-      node.setAttribute('aria-selected', on ? 'true' : 'false');
+    [els.presets, els.presetGrid].forEach(function (host) {
+      if (!host) { return; }
+      Array.prototype.forEach.call(host.children, function (node) {
+        var on = node.dataset.id === state.activeId;
+        node.classList.toggle('on', on);
+        node.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    });
+    [els.chips, els.railChips].forEach(function (host) {
+      if (!host) { return; }
+      Array.prototype.forEach.call(host.children, function (node) {
+        var on = node.dataset.cat === state.cat;
+        node.classList.toggle('on', on);
+        node.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
     });
   }
 
@@ -223,10 +264,10 @@
         setTimeout(function () { ensureLut(p.id).catch(function () {}); }, 30);
       });
     } else {
-      preloadCat(cat);
+      listFor(cat).forEach(function (p) { ensureLut(p.id).catch(function () {}); });
     }
     if (!silent) {
-      var first = state.presets.filter(function (p) { return p.cat === cat; })[0] || state.presets[0];
+      var first = listFor(cat)[0] || state.presets[0];
       if (first) { selectPreset(first.id, true); }
     }
   }
@@ -256,28 +297,33 @@
   function reveal() {
     if (!renderer) { return; }
     hideHint();
-    var dur = state.source && state.source.kind === 'camera' ? 300 : 700;
+    var camera = state.source && state.source.kind === 'camera';
+    var hold = camera ? 0 : 130;
+    var dur = camera ? 320 : 620;
     var t0 = performance.now();
     cancelAnimationFrame(splitAnim);
     state.compare = true;
     els.compareUI.hidden = false;
+    els.compareUI.classList.add('sweeping');
     renderer.setSplit(true, 1);
     state.split = 1;
     paintSplit();
     function step(now) {
-      var t = clamp((now - t0) / dur, 0, 1);
-      var v = 1 - ease(t);
+      var elapsed = now - t0;
+      if (elapsed < hold) { splitAnim = requestAnimationFrame(step); return; }
+      var t = clamp((elapsed - hold) / dur, 0, 1);
+      var v = 1 - (1 - Math.pow(1 - t, 4));
       state.split = v;
       renderer.setSplit(true, v);
       paintSplit();
       requestRender();
-      if (t < 1) { splitAnim = requestAnimationFrame(step); }
-      else {
-        state.compare = false;
-        els.compareUI.hidden = true;
-        renderer.setSplit(false, 0);
-        requestRender();
-      }
+      if (t < 1) { splitAnim = requestAnimationFrame(step); return; }
+      els.compareUI.classList.remove('sweeping');
+      state.split = 0;
+      renderer.setSplit(false, 0);
+      state.compare = false;
+      els.compareUI.hidden = true;
+      requestRender();
     }
     splitAnim = requestAnimationFrame(step);
   }
@@ -465,6 +511,8 @@
     state.objectURL = url;
     if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
     var preview = imagePreviewCanvas(img);
+    state.isSample = false;
+    if (els.sampleCta) { els.sampleCta.hidden = true; }
     setSource({ kind: 'image', el: preview, full: img, width: img.naturalWidth, height: img.naturalHeight, label: '불러온 사진' });
     reveal();
     updateSaveMeta();
@@ -492,6 +540,23 @@
         if (state.source && state.source.el === video) { syncLoop(); requestRender(); }
       });
     });
+  }
+
+  async function loadSample() {
+    try {
+      var img = new Image();
+      img.decoding = 'async';
+      img.src = SAMPLE + '?v=' + VERSION;
+      await img.decode();
+      state.isSample = true;
+      setSource({ kind: 'image', el: imagePreviewCanvas(img), full: img, width: img.naturalWidth, height: img.naturalHeight, label: '샘플 사진' });
+      if (els.sampleCta) { els.sampleCta.hidden = false; }
+      hideEmpty();
+      updateSaveMeta();
+      setTimeout(reveal, 260);
+    } catch (e) {
+      showEmpty('한 번 누르면, 프로 톤', '43가지 프리셋. 사진을 고르면 바로 입혀집니다.', false);
+    }
   }
 
   function openFile(file) {
@@ -672,6 +737,14 @@
     els.resultShare.onclick = sharePending;
     els.resultSave.onclick = downloadPending;
     els.resultClose.onclick = function () { els.result.hidden = true; els.resultPreview.innerHTML = ''; state.pending = null; };
+    var proBox = document.getElementById('resultPro');
+    var proBtn = document.getElementById('resultProBtn');
+    if (proBox && proBtn) {
+      var dim = sourceSize();
+      var showPro = !state.premium && dim && Math.max(dim.w, dim.h) > FREE_MAX_SIDE;
+      proBox.hidden = !showPro;
+      proBtn.onclick = function () { els.result.hidden = true; els.resultPreview.innerHTML = ''; openPaywall('원본 화질'); };
+    }
   }
 
   function downloadPending() {
@@ -726,27 +799,49 @@
   }
 
   /* ---------------------------------------------------------------- actions */
-  function requestSaveHD() {
+  function sourceSize() {
+    var s = state.source;
+    if (!s) { return null; }
+    if (s.kind === 'image') { return { w: s.width, h: s.height }; }
+    if (s.kind === 'camera') { return { w: s.el.videoWidth || 1920, h: s.el.videoHeight || 1080 }; }
+    if (s.kind === 'video') { return { w: s.el.videoWidth || 1280, h: s.el.videoHeight || 720 }; }
+    return null;
+  }
+
+  function freeSize(w, h) {
+    var k = Math.min(1, FREE_MAX_SIDE / Math.max(w, h));
+    return { w: Math.round(w * k), h: Math.round(h * k) };
+  }
+
+  function openSaveSheet() {
     var s = state.source;
     if (!s) { openCamera(state.facing); return; }
-    if (state.mode === 'video') {
+    if (state.mode === 'video' || s.kind === 'video') {
       if (s.kind === 'camera') { state.recording ? stopRecording() : startRecording('camera'); return; }
       exportFilteredVideo();
       return;
     }
-    if (s.kind === 'image') {
-      var long = Math.max(s.width, s.height);
-      if (long > FREE_MAX_SIDE && !state.premium) { openPaywall('원본 화질'); return; }
-      captureStill(state.premium ? PRO_MAX_SIDE : FREE_MAX_SIDE);
-      return;
-    }
-    captureStill(state.premium ? PRO_MAX_SIDE : FREE_MAX_SIDE);
+    var dim = sourceSize();
+    if (!dim) { return; }
+    var f = freeSize(dim.w, dim.h);
+    var ratio = ((dim.w * dim.h) / Math.max(1, f.w * f.h)).toFixed(1);
+    els.saveFreeMeta.textContent = f.w + ' × ' + f.h + ' JPEG';
+    els.saveProMeta.textContent = dim.w + ' × ' + dim.h + ' 원본, 화소 ' + ratio + '배';
+    els.saveProBadge.textContent = state.premium ? '바로 저장' : '잠금';
+    els.saveProBadge.classList.toggle('pro', !state.premium);
+    els.saveSheetTitle.textContent = dim.w + ' × ' + dim.h + ' 사진을 어떻게 저장할까요';
+    els.saveSheet.hidden = false;
+  }
+
+  function requestSaveHD() {
+    openSaveSheet();
   }
 
   function requestSaveSD() {
     var s = state.source;
     if (!s) { openCamera(state.facing); return; }
     if (state.mode === 'video') { requestSaveHD(); return; }
+    els.saveSheet.hidden = true;
     captureStill(FREE_MAX_SIDE);
   }
 
@@ -792,7 +887,6 @@
       if (moved) {
         state.interacted = true;
         if (state.split < 0.02) { setCompare(false); }
-        maybeNudge();
       } else if (state.source && state.source.kind === 'video') {
         var v = state.source.el;
         if (v.paused) { v.play().catch(function () {}); } else { v.pause(); }
@@ -859,10 +953,19 @@
     var allBtn = document.getElementById('btnAll');
     if (allBtn) { allBtn.addEventListener('click', function () { setCat('all'); }); }
     els.open.addEventListener('click', function () { els.sheet.hidden = false; });
-    els.saveTop.addEventListener('click', requestSaveHD);
-    els.saveHD.addEventListener('click', requestSaveHD);
+    els.saveTop.addEventListener('click', openSaveSheet);
+    els.saveSheetClose.addEventListener('click', function () { els.saveSheet.hidden = true; });
+    els.saveSheet.addEventListener('click', function (e) { if (e.target === els.saveSheet) { els.saveSheet.hidden = true; } });
+    els.saveFree.addEventListener('click', function () { els.saveSheet.hidden = true; captureStill(FREE_MAX_SIDE); });
+    els.saveOriginal.addEventListener('click', function () {
+      if (!state.premium) { els.saveSheet.hidden = true; openPaywall('원본 화질'); return; }
+      els.saveSheet.hidden = true;
+      captureStill(PRO_MAX_SIDE);
+    });
+    els.saveHD.addEventListener('click', openSaveSheet);
     els.saveSD.addEventListener('click', requestSaveSD);
 
+    if (els.sampleCta) { els.sampleCta.addEventListener('click', function () { els.fileInput.click(); }); }
     els.emptyCamera.addEventListener('click', function () { openCamera(state.facing); });
     els.emptyFile.addEventListener('click', function () { els.fileInput.click(); });
 
@@ -958,10 +1061,8 @@
     bindSplit();
     updateSaveMeta();
 
-    // Landing first. A camera prompt on arrival is the fastest way to lose
-    // ad traffic, so the permission dialog opens only when the visitor asks.
-    showEmpty('한 번 누르면, 프로 톤', '43가지 프리셋. 사진을 고르면 바로 입혀집니다.', false);
-
+    // Landing first: a sample photo and a sweep, no camera prompt. The
+    // permission dialog opens only when the visitor asks for the camera.
     try {
       await loadManifest();
     } catch (e) {
@@ -971,15 +1072,12 @@
     renderHero();
 
     renderCats();
-    var savedCat = null;
-    try { savedCat = localStorage.getItem('moody.cat'); } catch (e) {}
-    state.cat = (savedCat && state.cats.some(function (c) { return c.id === savedCat; })) ? savedCat : 'dark';
+    state.cat = 'featured';
     renderPresets();
 
-    // first preset is ready before the camera finishes, so the view is never blank
     await selectPreset('dark-moody-presets', false);
-    preloadCat(state.cat);
-    requestRender();
+    preloadCat('featured');
+    loadSample();
 
     // warm the next category in the background
     setTimeout(function () { preloadCat('dark'); }, 1200);
