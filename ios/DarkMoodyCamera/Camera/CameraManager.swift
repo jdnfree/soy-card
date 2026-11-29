@@ -15,6 +15,7 @@ final class CameraManager: NSObject, ObservableObject {
     @Published private(set) var isBusy = false
     @Published private(set) var recordingSeconds: TimeInterval = 0
     @Published private(set) var cameraPosition: AVCaptureDevice.Position = .back
+    @Published private(set) var frameSize: CGSize = .zero
     @Published private(set) var authorizationStatus: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
     @Published var message: String?
     @Published var flashVisible = false
@@ -254,10 +255,14 @@ final class CameraManager: NSObject, ObservableObject {
     // MARK: - Lens controls
 
     func focus(at unitPoint: CGPoint) {
+        // unitPoint is in the (already rotated) preview buffer space, origin top-left.
+        let mirrored = devicePosition == .front
+        let devicePoint = CGPoint(x: mirrored ? 1 - unitPoint.y : unitPoint.y,
+                                  y: 1 - unitPoint.x)
         sessionQueue.async { [weak self] in
             guard let self, let device = self.videoInput?.device else { return }
-            let x = max(0, min(1, unitPoint.x))
-            let y = max(0, min(1, unitPoint.y))
+            let x = max(0, min(1, devicePoint.x))
+            let y = max(0, min(1, devicePoint.y))
             do {
                 try device.lockForConfiguration()
                 if device.isFocusPointOfInterestSupported {
@@ -491,6 +496,14 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         frameLock.lock()
         latestFrame = pixelBuffer
         frameLock.unlock()
+
+        let frameWidth = CVPixelBufferGetWidth(pixelBuffer)
+        let frameHeight = CVPixelBufferGetHeight(pixelBuffer)
+        if frameSize.width != CGFloat(frameWidth) || frameSize.height != CGFloat(frameHeight) {
+            DispatchQueue.main.async {
+                self.frameSize = CGSize(width: frameWidth, height: frameHeight)
+            }
+        }
 
         guard wantsRecording else { return }
         let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)

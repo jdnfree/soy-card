@@ -12,6 +12,7 @@ struct CameraView: View {
     @State private var showLibrary = false
     @State private var showInfo = false
     @State private var compareActive = false
+    @State private var focusRing: CGPoint?
 
     private var selectedPreset: Preset {
         Preset.all[min(max(presetIndex, 0), Preset.all.count - 1)]
@@ -21,11 +22,29 @@ struct CameraView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
 
-            MetalPreviewView(camera: camera)
-                .ignoresSafeArea()
-                .onLongPressGesture(minimumDuration: 0.18, maximumDistance: 40, pressing: { pressing in
-                    setCompare(pressing)
-                }, perform: {})
+            GeometryReader { proxy in
+                ZStack {
+                    MetalPreviewView(camera: camera)
+                        .onLongPressGesture(minimumDuration: 0.18, maximumDistance: 40, pressing: { pressing in
+                            setCompare(pressing)
+                        }, perform: {})
+                        .simultaneousGesture(
+                            SpatialTapGesture().onEnded { value in
+                                handleTap(at: value.location, in: proxy.size)
+                            }
+                        )
+
+                    if let focusRing {
+                        Circle()
+                            .stroke(Color.white.opacity(0.85), lineWidth: 1)
+                            .frame(width: 64, height: 64)
+                            .position(focusRing)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            }
+            .ignoresSafeArea()
 
             if camera.flashVisible {
                 Color.white.ignoresSafeArea().opacity(0.85).allowsHitTesting(false)
@@ -337,6 +356,31 @@ struct CameraView: View {
     private func setCompare(_ active: Bool) {
         compareActive = active
         camera.previewBypass = active
+    }
+
+    private func handleTap(at location: CGPoint, in size: CGSize) {
+        guard camera.isRunning else { return }
+        camera.focus(at: previewUnitPoint(location: location, size: size))
+        focusRing = location
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            focusRing = nil
+        }
+    }
+
+    /// Maps a tap in the aspect-filled preview back onto the full camera frame.
+    private func previewUnitPoint(location: CGPoint, size: CGSize) -> CGPoint {
+        let frame = camera.frameSize
+        guard frame.width > 0, frame.height > 0, size.width > 0, size.height > 0 else {
+            return CGPoint(x: 0.5, y: 0.5)
+        }
+        let scale = max(size.width / frame.width, size.height / frame.height)
+        let scaledWidth = frame.width * scale
+        let scaledHeight = frame.height * scale
+        let offsetX = (size.width - scaledWidth) / 2
+        let offsetY = (size.height - scaledHeight) / 2
+        let x = (location.x - offsetX) / scaledWidth
+        let y = (location.y - offsetY) / scaledHeight
+        return CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1))
     }
 
     private func onShutter() {
