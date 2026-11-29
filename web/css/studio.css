@@ -366,7 +366,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
   :root{--top:54px}
   .app{
     grid-template-columns:minmax(0,1fr);
-    grid-template-rows:var(--top) minmax(0,1fr) 118px auto;
+    grid-template-rows:var(--top) minmax(0,1fr) 132px auto;
     grid-template-areas:"top" "stage" "strip" "panel";
   }
   .topbar{padding:0 12px;gap:8px}

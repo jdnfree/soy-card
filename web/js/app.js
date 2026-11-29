@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '25';
+  var VERSION = '26';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -12,7 +12,7 @@
   // tonal range instead of ten dark presets in a row.
   var FEATURED = ['dark-moody-presets', 'vintage-film-presets', 'golden-presets', 'clean-presets',
                   'dreamy-presets', 'candy-preset', 'forest-presets', 'selfie-presets', 'night-drive'];
-  var SAMPLE = 'samples/cafe.jpg';
+  var SAMPLE = 'samples/cafe-portrait.jpg';
 
   window.__errors = [];
   window.addEventListener('error', function (e) { window.__errors.push(String(e.message || 'error')); });
