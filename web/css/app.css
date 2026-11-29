@@ -373,7 +373,10 @@ input[type="range"]::-moz-range-thumb {
 .info-body { font-size: 12.5px; line-height: 1.55; color: rgba(255, 255, 255, 0.65); padding: 0 16px; }
 .info-body.dim { color: var(--dim); padding-bottom: 8px; }
 
-@media (min-width: 520px) {
-  .dock { padding-left: 24px; padding-right: 24px; }
-  .presets { margin: 0 -24px; padding: 0 24px; }
+@media (min-width: 720px) {
+  :root { --gutter: calc((100vw - 520px) / 2 + 16px); }
+  .top { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .dock { padding-left: var(--gutter); padding-right: var(--gutter); }
+  .presets { margin: 0; padding: 0; }
+  .toast { bottom: calc(var(--safe-bottom) + 236px); }
 }
