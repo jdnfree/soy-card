@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '12';
+  var VERSION = '13';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -252,6 +252,7 @@
     var right = els.compareUI.querySelector('.cmp-side.right');
     if (left) { left.style.opacity = state.split < 0.16 ? '0' : '1'; }
     if (right) { right.style.opacity = state.split > 0.84 ? '0' : '1'; }
+    els.cmpLine.setAttribute('aria-valuenow', String(Math.round(state.split * 100)));
   }
 
   function setSplit(v) {
@@ -774,6 +775,13 @@
       if (dragging && moved) { setSplit(point(e)); }
     });
     els.cmpLine.addEventListener('pointerup', function () { dragging = false; });
+    els.cmpLine.addEventListener('keydown', function (e) {
+      var step = e.shiftKey ? 0.1 : 0.04;
+      if (e.key === 'ArrowLeft') { setCompare(true); setSplit(state.split + step); e.preventDefault(); }
+      else if (e.key === 'ArrowRight') { setCompare(true); setSplit(state.split - step); e.preventDefault(); }
+      else if (e.key === 'Home') { setCompare(true); setSplit(1); e.preventDefault(); }
+      else if (e.key === 'End') { setCompare(true); setSplit(0); e.preventDefault(); }
+    });
   }
 
   function maybeNudge() {

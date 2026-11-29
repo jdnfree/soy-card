@@ -9,8 +9,8 @@
 <meta name="description" content="라이트룸 없이 한 번에. 43가지 프리셋을 카메라와 사진에 바로 입히는 웹 스튜디오.">
 <title>Moody Studio</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" as="image" href="luts/dark-moody-presets.png?v=12">
-<link rel="stylesheet" href="css/studio.css?v=12">
+<link rel="preload" as="image" href="luts/dark-moody-presets.png?v=13">
+<link rel="stylesheet" href="css/studio.css?v=13">
 </head>
 <body>
 <div id="app" class="app">
@@ -54,7 +54,7 @@
     <div id="compareUI" class="compare" hidden>
       <div class="cmp-side left"><span>원본</span></div>
       <div class="cmp-side right"><span>필터</span></div>
-      <div class="cmp-line" id="cmpLine"><div class="cmp-knob" aria-hidden="true"><i></i><i></i></div></div>
+      <div class="cmp-line" id="cmpLine" role="slider" tabindex="0" aria-label="원본과 비교" aria-valuemin="0" aria-valuemax="100" aria-valuenow="55"><div class="cmp-knob" aria-hidden="true"><i></i><i></i></div></div>
     </div>
 
     <div id="empty" class="empty" hidden>
@@ -190,7 +190,7 @@
 
   <input id="fileInput" class="file-ghost" type="file" accept="image/*,video/*" aria-label="사진 또는 영상 선택">
 </div>
-<script src="js/lut-renderer.js?v=12"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/lut-renderer.js?v=13"></script>
+<script src="js/app.js?v=13"></script>
 </body>
 </html>
