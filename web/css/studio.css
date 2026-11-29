@@ -23,6 +23,7 @@
 }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{height:100%}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{
@@ -377,7 +378,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
   .control-head label{font-size:10.5px}
   .control-head output{font-size:11px}
   .panel .btn.ghost{width:auto;padding:0 12px;height:38px}
-  .panel .btn.ghost span:last-child{display:none}
+  
   .panel-mobile-save{display:flex}
   .panel .save-card.mobile{display:flex}
 }
