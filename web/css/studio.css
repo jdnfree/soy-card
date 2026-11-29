@@ -255,7 +255,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 .preset .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .preset:hover .thumb{transform:translateY(-2px)}
 .preset.on .thumb{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 8px 20px rgba(0,0,0,.35)}
-.preset .pname{font-size:11px;color:var(--muted);line-height:1.25;letter-spacing:-.02em;word-break:keep-all;overflow-wrap:normal}
+.preset .pname{font-size:11px;color:var(--muted);line-height:1.25;letter-spacing:-.02em;word-break:keep-all;overflow-wrap:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .preset.on .pname{color:var(--text)}
 .preset .locked{
   position:absolute;right:6px;top:6px;width:16px;height:16px;border-radius:50%;
