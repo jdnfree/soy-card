@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '16';
+  var VERSION = '17';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -229,8 +229,13 @@
     saveState();
   }
 
+  function hideHint() {
+    if (els.hint && !els.hint.classList.contains('gone')) { els.hint.classList.add('gone'); }
+  }
+
   function reveal() {
     if (!renderer) { return; }
+    hideHint();
     var dur = state.source && state.source.kind === 'camera' ? 300 : 700;
     var t0 = performance.now();
     cancelAnimationFrame(splitAnim);
@@ -929,6 +934,7 @@
     }
     state.premium = readLicense();
     bind();
+    setTimeout(hideHint, 7000);
     bindSplit();
     updateSaveMeta();
 
