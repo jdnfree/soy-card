@@ -5,13 +5,9 @@
  * browser that can run WebGL 1. Sampling is manual trilinear with NEAREST
  * fetches, which keeps adjacent slices from bleeding into each other.
  *
- * Performance notes:
- *  - The source texture is uploaded only when the frame is new. Still images
- *    upload once (when the element changes); video and camera upload per frame.
- *  - The drawing buffer is capped per source (camera 1440px, stills 1600px on
- *    the long side) so mobile GPUs never paint a 4K canvas.
- *  - Stills are exported at full resolution through a one-shot renderer, with
- *    the source pre-scaled to the GPU's MAX_TEXTURE_SIZE (capped at 4096).
+ * The shader also carries a before/after split: everything left of uSplit is
+ * the original, everything right of it is graded, so a drag from right to left
+ * reveals the filter the way the reference ads do.
  */
 (function (global) {
   'use strict';
@@ -33,6 +29,8 @@
     'uniform float uLutSize;',
     'uniform float uIntensity;',
     'uniform float uBypass;',
+    'uniform float uSplitOn;',
+    'uniform float uSplit;',
     'uniform vec2 uCrop;',
     'uniform float uMirror;',
 
@@ -76,6 +74,10 @@
     '  vec3 graded = lutSample(src);',
     '  vec3 outColor = mix(src, graded, uIntensity);',
     '  if (uBypass > 0.5) { outColor = src; }',
+    '  if (uSplitOn > 0.5) {',
+    '    float k = smoothstep(uSplit - 0.0015, uSplit + 0.0015, vUv.x);',
+    '    outColor = mix(src, outColor, k);',
+    '  }',
     '  gl_FragColor = vec4(outColor, 1.0);',
     '}'
   ].join('\n');
@@ -107,8 +109,9 @@
     this.lutSize = 33;
     this.intensity = 1;
     this.bypass = false;
+    this.splitOn = false;
+    this.split = 0.5;
     this.mirror = false;
-    this.sourceSize = { width: 0, height: 0 };
     this.init();
   }
 
@@ -139,15 +142,16 @@
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
-    ['uTex', 'uLut', 'uLutSize', 'uIntensity', 'uBypass', 'uCrop', 'uMirror'].forEach(function (name) {
-      this.uniforms[name] = gl.getUniformLocation(program, name);
-    }, this);
+    ['uTex', 'uLut', 'uLutSize', 'uIntensity', 'uBypass', 'uSplitOn', 'uSplit', 'uCrop', 'uMirror']
+      .forEach(function (name) { this.uniforms[name] = gl.getUniformLocation(program, name); }, this);
     gl.uniform1i(this.uniforms.uTex, 0);
     gl.uniform1i(this.uniforms.uLut, 1);
 
     this.sourceTexture = this.createTexture(gl.LINEAR);
     gl.uniform1f(this.uniforms.uIntensity, 1);
     gl.uniform1f(this.uniforms.uBypass, 0);
+    gl.uniform1f(this.uniforms.uSplitOn, 0);
+    gl.uniform1f(this.uniforms.uSplit, 1);
     gl.uniform2f(this.uniforms.uCrop, 1, 1);
     gl.uniform1f(this.uniforms.uMirror, 0);
     gl.uniform1f(this.uniforms.uLutSize, this.lutSize);
@@ -173,34 +177,28 @@
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    if (this.lutTextures[id]) { gl.deleteTexture(this.lutTextures[id]); }
     this.lutTextures[id] = tex;
     this.lutSize = size || this.lutSize;
     gl.uniform1f(this.uniforms.uLutSize, this.lutSize);
   };
 
-  LutRenderer.prototype.useLut = function (id) {
-    this.activeLut = id;
-  };
-
+  LutRenderer.prototype.hasLut = function (id) { return !!this.lutTextures[id]; };
+  LutRenderer.prototype.useLut = function (id) { this.activeLut = id; };
   LutRenderer.prototype.setIntensity = function (value) {
     this.intensity = Math.max(0, Math.min(1, value));
   };
-
-  LutRenderer.prototype.setBypass = function (on) {
-    this.bypass = !!on;
+  LutRenderer.prototype.setBypass = function (on) { this.bypass = !!on; };
+  LutRenderer.prototype.setMirror = function (on) { this.mirror = !!on; };
+  LutRenderer.prototype.setSplit = function (on, value) {
+    this.splitOn = !!on;
+    if (typeof value === 'number') { this.split = Math.max(0, Math.min(1, value)); }
   };
-
-  LutRenderer.prototype.setMirror = function (on) {
-    this.mirror = !!on;
-  };
-
   LutRenderer.prototype.maxTextureSize = function () {
     var gl = this.gl;
     if (!gl) { return 4096; }
     return gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
   };
-
-  /** Release the GL context (browsers cap how many contexts a page may hold). */
   LutRenderer.prototype.dispose = function () {
     var gl = this.gl;
     if (!gl) { return; }
@@ -209,10 +207,6 @@
     this.gl = null;
   };
 
-  /**
-   * Size the drawing buffer to the display box.
-   * maxLongSide keeps mobile GPUs off huge buffers (camera preview, stills).
-   */
   LutRenderer.prototype.resize = function (maxLongSide) {
     var dpr = Math.min(global.devicePixelRatio || 1, GPU_DPR_CAP);
     var w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
@@ -231,15 +225,6 @@
     }
   };
 
-  /**
-   * Draw one frame.
-   * source: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement
-   * options.width/height: explicit drawing-buffer size (stills)
-   * options.maxLongSide: cap for the drawing buffer when auto-sizing
-   * options.fit: 'cover' (crop to fill) | 'contain' (letterbox) | 'stretch'
-   * options.upload: force (true) or skip (false) the texture upload; by default
-   *   video uploads every frame and stills upload once per element.
-   */
   LutRenderer.prototype.render = function (source, options) {
     var gl = this.gl;
     if (!gl || !source) { return false; }
@@ -284,7 +269,7 @@
     }
 
     if (vw !== cw || vh !== ch) {
-      gl.clearColor(0.043, 0.043, 0.051, 1);
+      gl.clearColor(0.039, 0.043, 0.047, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
     gl.viewport(vx, vy, vw, vh);
@@ -301,7 +286,6 @@
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
       this.uploadedSource = source;
       this.uploads = (this.uploads || 0) + 1;
-      // the on-screen renderer (not the one-shot export one)
       if (!this.preserveDrawingBuffer) {
         global.__previewUploads = (global.__previewUploads || 0) + 1;
       }
@@ -313,6 +297,8 @@
     gl.useProgram(this.program);
     gl.uniform1f(this.uniforms.uIntensity, this.activeLut ? this.intensity : 0);
     gl.uniform1f(this.uniforms.uBypass, this.bypass ? 1 : 0);
+    gl.uniform1f(this.uniforms.uSplitOn, this.splitOn ? 1 : 0);
+    gl.uniform1f(this.uniforms.uSplit, this.split);
     gl.uniform1f(this.uniforms.uMirror, this.mirror ? 1 : 0);
     gl.uniform2f(this.uniforms.uCrop, cropX, cropY);
     gl.uniform1f(this.uniforms.uLutSize, this.lutSize);
@@ -322,7 +308,6 @@
     return true;
   };
 
-  /** Copy a source into a 2D canvas at exactly w x h (GPU-free pre-scale). */
   function scaleToCanvas(source, w, h) {
     var canvas = document.createElement('canvas');
     canvas.width = w;
@@ -335,11 +320,10 @@
   }
 
   /**
-   * Render a still at full resolution into a fresh canvas (no crop).
-   * The source is pre-scaled to the GPU limit so a 48MP photo never fails its
-   * texture upload. Resolves to { canvas, renderer, width, height }.
+   * Render a still at full resolution into a fresh canvas (no crop, no split).
+   * maxSide caps the output: 1080 for the free tier, 4096 for unlocked.
    */
-  LutRenderer.renderStill = function (source, lutImage, lutSize, intensity) {
+  LutRenderer.renderStill = function (source, lutImage, lutSize, intensity, maxSide) {
     return new Promise(function (resolve, reject) {
       try {
         var sw = source.videoWidth || source.naturalWidth || source.width;
@@ -348,8 +332,9 @@
 
         var canvas = document.createElement('canvas');
         var renderer = new LutRenderer(canvas, { preserveDrawingBuffer: true });
-        var maxDim = Math.min(4096, renderer.maxTextureSize());
-        var scale = Math.min(1, maxDim / Math.max(sw, sh));
+        var gpuMax = Math.min(4096, renderer.maxTextureSize());
+        var limit = Math.min(gpuMax, maxSide || gpuMax);
+        var scale = Math.min(1, limit / Math.max(sw, sh));
         var w = Math.max(1, Math.round(sw * scale));
         var h = Math.max(1, Math.round(sh * scale));
 

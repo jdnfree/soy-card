@@ -3,67 +3,129 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#0B0B0D">
+<meta name="theme-color" content="#08090A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Dark Moody Camera</title>
+<meta name="description" content="라이트룸 없이 한 번에. 43가지 프리셋을 카메라와 사진에 바로 입히는 웹 스튜디오.">
+<title>Moody Studio</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<!-- LUT atlases start downloading before the manifest is parsed, so the first
-     preset is ready as soon as the shader is. -->
-<link rel="preload" as="image" href="luts/dark-moody.png?v=9">
-<link rel="preload" as="image" href="luts/rich-black.png?v=9">
-<link rel="preload" as="image" href="luts/warm-espresso.png?v=9">
-<link rel="preload" as="image" href="luts/film-matte.png?v=9">
-<link rel="stylesheet" href="css/app.css?v=9">
+<link rel="preload" as="image" href="luts/dark-moody-presets.png?v=10">
+<link rel="stylesheet" href="css/studio.css?v=10">
 </head>
 <body>
-<div id="app">
-  <canvas id="view" class="view"></canvas>
+<div id="app" class="app">
 
-  <div id="empty" class="empty">
-    <div class="empty-inner">
-      <p id="emptyTitle" class="empty-title">카메라 준비 중</p>
-      <p id="emptyBody" class="empty-body">잠시만 기다려 주세요.</p>
-      <div class="empty-actions">
-        <button id="emptyCamera" class="empty-btn" type="button">카메라 켜기</button>
-        <button id="emptyFile" class="empty-btn quiet" type="button">사진 · 영상 불러오기</button>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Moody Studio">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text">MOODY<em>STUDIO</em></span>
+    </a>
+
+    <div class="top-center">
+      <div class="modes" role="tablist" aria-label="모드">
+        <button class="mode on" data-mode="photo" role="tab" type="button" aria-selected="true">사진</button>
+        <button class="mode" data-mode="video" role="tab" type="button" aria-selected="false">영상</button>
       </div>
     </div>
-  </div>
 
-  <header class="top">
-    <button id="btnCompare" class="ghost" type="button">원본</button>
-    <div class="brand">DARK MOODY</div>
-    <span class="ghost" aria-hidden="true"></span>
+    <div class="top-actions">
+      <button id="btnOpen" class="btn ghost" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z"/></svg>
+        <span>불러오기</span>
+      </button>
+      <button id="btnSaveTop" class="btn primary" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+        <span>저장</span>
+      </button>
+    </div>
   </header>
 
-  <div id="recBadge" class="rec" hidden>
-    <span class="rec-dot"></span>
-    <span id="recTime">00:00</span>
-  </div>
+  <aside class="rail" aria-label="카테고리">
+    <nav id="cats" class="cats"></nav>
+    <div class="rail-foot">
+      <span id="railCount">43</span> presets
+      <span class="rail-note">Edital 톤 역설계</span>
+    </div>
+  </aside>
 
-  <div id="toast" class="toast" hidden></div>
+  <main class="stage" id="stage">
+    <canvas id="view" class="view" aria-label="사진 미리보기"></canvas>
 
-  <footer class="dock">
-    <div class="modes" role="tablist" aria-label="모드">
-      <button class="mode on" data-mode="photo" role="tab" type="button" aria-selected="true">사진</button>
-      <button class="mode" data-mode="video" role="tab" type="button" aria-selected="false">영상</button>
+    <div id="compareUI" class="compare" hidden>
+      <div class="cmp-side left"><span>원본</span></div>
+      <div class="cmp-side right"><span>필터</span></div>
+      <div class="cmp-line" id="cmpLine"><div class="cmp-knob" aria-hidden="true"><i></i><i></i></div></div>
     </div>
 
-    <div id="presets" class="presets" role="tablist" aria-label="프리셋"></div>
-
-    <div class="intensity">
-      <label for="intensity">강도</label>
-      <input id="intensity" type="range" min="0" max="100" step="1" value="100">
-      <span id="intensityOut" class="value">100</span>
+    <div id="empty" class="empty" hidden>
+      <div class="empty-inner">
+        <p class="empty-kicker">Moody Studio</p>
+        <h1 id="emptyTitle">카메라를 여는 중</h1>
+        <p id="emptyBody">권한을 허용하면 바로 필터가 입혀집니다.</p>
+        <div class="empty-actions">
+          <button id="emptyCamera" class="btn primary" type="button">카메라 켜기</button>
+          <button id="emptyFile" class="btn ghost" type="button">사진 불러오기</button>
+        </div>
+      </div>
     </div>
 
-    <div class="actions">
-      <button id="btnLibrary" class="side" type="button">라이브러리</button>
-      <button id="btnShutter" class="shutter" type="button" aria-label="촬영"></button>
-      <button id="btnFlip" class="side" type="button">전환</button>
+    <div class="stage-hud">
+      <div id="hint" class="hint">좌우로 밀면 원본과 비교됩니다</div>
+      <div id="recBadge" class="rec" hidden><span class="rec-dot"></span><span id="recTime">00:00</span></div>
+      <div class="hud-right">
+        <button id="btnFlip" class="icon-btn" type="button" aria-label="카메라 전환">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h11a4 4 0 0 1 0 8H9m0 0 3-3m-3 3 3 3"/></svg>
+        </button>
+        <button id="btnFull" class="icon-btn" type="button" aria-label="화면 크게">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+        </button>
+      </div>
     </div>
-  </footer>
+
+    <div id="toast" class="toast" hidden></div>
+  </main>
+
+  <aside class="panel" aria-label="프리셋 설정">
+    <div class="panel-scroll">
+      <div class="preset-head">
+        <p id="presetCat" class="preset-cat">다크</p>
+        <h2 id="presetName">다크 무디</h2>
+        <p id="presetNote" class="preset-note">어두운 블랙 크러시, 스킨톤 보호</p>
+      </div>
+
+      <div class="control">
+        <div class="control-head"><label for="intensity">강도</label><output id="intOut">100</output></div>
+        <input id="intensity" type="range" min="0" max="100" step="1" value="100">
+      </div>
+
+      <button id="btnCompare" class="btn ghost wide" type="button">
+        <span class="cmp-ico" aria-hidden="true"></span>
+        <span id="cmpLabel">원본 비교</span>
+      </button>
+
+      <div class="save-card">
+        <div class="save-head">
+          <p class="save-title">저장</p>
+          <span id="saveBadge" class="badge">무료</span>
+        </div>
+        <p id="saveMeta" class="save-meta">1080px까지 무료 · 원본 화질은 언락</p>
+        <button id="btnSaveHD" class="btn primary wide" type="button">원본 화질로 저장</button>
+        <button id="btnSaveSD" class="btn quiet wide" type="button">기본 화질 저장</button>
+      </div>
+
+      <div class="tips">
+        <p><b>팁</b> 사진을 불러온 뒤 좌우로 밀면 필터가 어디까지 다른지 바로 보입니다.</p>
+      </div>
+    </div>
+  </aside>
+
+  <section class="strip" aria-label="프리셋">
+    <div class="strip-head">
+      <div id="chips" class="chips" role="tablist" aria-label="카테고리"></div>
+      <button id="btnAll" class="chip all" type="button">전체</button>
+    </div>
+    <div id="presets" class="presets" role="tablist" aria-label="프리셋 목록"></div>
+  </section>
 
   <div id="sheet" class="sheet" hidden>
     <div class="sheet-panel">
@@ -73,26 +135,62 @@
     </div>
   </div>
 
+  <div id="paywall" class="modal" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="payTitle">
+      <button id="payClose" class="modal-x" type="button" aria-label="닫기">×</button>
+      <p class="modal-kicker">원본 화질 저장</p>
+      <h2 id="payTitle">지금 톤 그대로, 원본 해상도로</h2>
+      <p class="modal-body">미리보기는 무료입니다. 저장만 열면 됩니다. 4096px까지, 워터마크 없이.</p>
+
+      <div class="plans">
+        <button class="plan" data-plan="once" type="button">
+          <span class="plan-name">한 장</span>
+          <span class="plan-price">1,900원</span>
+          <span class="plan-note">이 사진만 원본 화질</span>
+        </button>
+        <button class="plan recommended" data-plan="lifetime" type="button">
+          <span class="plan-tag">추천</span>
+          <span class="plan-name">평생 언락</span>
+          <span class="plan-price">39,000원</span>
+          <span class="plan-note">모든 프리셋 · 영상 · 원본 화질</span>
+        </button>
+      </div>
+
+      <p class="pay-methods">카카오페이 · 네이버페이 · 카드</p>
+      <div class="pay-links">
+        <button class="pay-link" data-pay="kakao" type="button">카카오페이</button>
+        <button class="pay-link" data-pay="naver" type="button">네이버페이</button>
+        <button class="pay-link" data-pay="card" type="button">카드</button>
+      </div>
+
+      <div class="key-row">
+        <input id="keyInput" type="text" inputmode="text" autocomplete="off" placeholder="라이선스 키" aria-label="라이선스 키">
+        <button id="keyApply" class="btn quiet" type="button">등록</button>
+      </div>
+      <p id="payMsg" class="pay-msg">결제 연결 전입니다. 데모 키 <code>STUDIO-DEMO</code>로 언락 흐름을 확인할 수 있습니다.</p>
+    </div>
+  </div>
+
   <div id="result" class="sheet" hidden>
     <div class="sheet-panel result-panel">
       <div class="result-head">
         <div id="resultPreview" class="result-preview"></div>
         <div class="result-meta">
           <p id="resultName" class="result-name"></p>
-          <p class="result-hint">사진첩에 담으려면 공유를 누르세요</p>
+          <p id="resultInfo" class="result-info"></p>
         </div>
       </div>
       <div class="result-actions">
-        <button id="resultShare" class="sheet-item" type="button">공유</button>
-        <button id="resultSave" class="sheet-item" type="button">다운로드</button>
-        <button id="resultClose" class="sheet-item subtle" type="button">닫기</button>
+        <button id="resultShare" class="btn primary wide" type="button">공유 / 사진첩 저장</button>
+        <button id="resultSave" class="btn quiet wide" type="button">파일 다운로드</button>
+        <button id="resultClose" class="btn ghost wide" type="button">계속 편집</button>
       </div>
     </div>
   </div>
 
   <input id="fileInput" type="file" accept="image/*,video/*" hidden>
 </div>
-<script src="js/lut-renderer.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/lut-renderer.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
 </body>
 </html>

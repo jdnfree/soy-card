@@ -1,195 +1,291 @@
 (function () {
   'use strict';
 
-  var VERSION = '9';
+  var VERSION = '10';
+  var FREE_MAX_SIDE = 1080;
+  var PRO_MAX_SIDE = 4096;
+  var MAX_RECORD_MS = 180000;
+  var MAX_PREVIEW_IMAGE = 1600;
+  var MAX_PREVIEW_CAMERA = 1440;
+  var LICENSES = ['STUDIO-DEMO'];
 
-  // Diagnostics: keeps a short list of runtime failures so the page can be
-  // health-checked without a console (window.__errors.length === 0 means clean).
   window.__errors = [];
-  window.addEventListener('error', function (event) {
-    window.__errors.push(String(event.message || 'error'));
-  });
-  window.addEventListener('unhandledrejection', function (event) {
-    window.__errors.push('rejection: ' + String(event.reason));
-  });
+  window.addEventListener('error', function (e) { window.__errors.push(String(e.message || 'error')); });
+  window.addEventListener('unhandledrejection', function (e) { window.__errors.push('rejection: ' + String(e.reason)); });
 
-  var $ = function (sel) { return document.querySelector(sel); };
+  var $ = function (s) { return document.querySelector(s); };
 
   var els = {
+    app: $('#app'),
+    stage: $('#stage'),
     canvas: $('#view'),
-    presets: $('#presets'),
-    intensity: $('#intensity'),
-    intensityOut: $('#intensityOut'),
-    shutter: $('#btnShutter'),
-    flip: $('#btnFlip'),
-    library: $('#btnLibrary'),
-    compare: $('#btnCompare'),
-    sheet: $('#sheet'),
-    fileInput: $('#fileInput'),
-    toast: $('#toast'),
-    recBadge: $('#recBadge'),
-    recTime: $('#recTime'),
-    empty: $('#empty'),
-    emptyTitle: $('#emptyTitle'),
-    emptyBody: $('#emptyBody'),
-    emptyCamera: $('#emptyCamera'),
-    emptyFile: $('#emptyFile')
+    compareUI: $('#compareUI'),
+    cmpLine: $('#cmpLine'),
+    empty: $('#empty'), emptyTitle: $('#emptyTitle'), emptyBody: $('#emptyBody'),
+    emptyCamera: $('#emptyCamera'), emptyFile: $('#emptyFile'),
+    cats: $('#cats'), chips: $('#chips'), presets: $('#presets'),
+    presetName: $('#presetName'), presetNote: $('#presetNote'), presetCat: $('#presetCat'),
+    intensity: $('#intensity'), intOut: $('#intOut'),
+    compare: $('#btnCompare'), cmpLabel: $('#cmpLabel'),
+    flip: $('#btnFlip'), full: $('#btnFull'),
+    open: $('#btnOpen'), saveTop: $('#btnSaveTop'),
+    saveHD: $('#btnSaveHD'), saveSD: $('#btnSaveSD'), saveMeta: $('#saveMeta'), saveBadge: $('#saveBadge'),
+    sheet: $('#sheet'), fileInput: $('#fileInput'),
+    toast: $('#toast'), hint: $('#hint'),
+    recBadge: $('#recBadge'), recTime: $('#recTime'),
+    paywall: $('#paywall'), payClose: $('#payClose'), payMsg: $('#payMsg'),
+    keyInput: $('#keyInput'), keyApply: $('#keyApply'),
+    result: $('#result'), resultPreview: $('#resultPreview'), resultName: $('#resultName'),
+    resultInfo: $('#resultInfo'), resultShare: $('#resultShare'), resultSave: $('#resultSave'),
+    resultClose: $('#resultClose'),
+    railCount: $('#railCount')
   };
 
   var state = {
-    presets: [],
-    luts: {},
-    lutSize: 33,
-    presetIndex: 0,
+    presets: [], byId: {}, cats: [],
+    cat: 'dark',
+    index: 0,
     intensity: 1,
     mode: 'photo',
     source: null,
     facing: 'environment',
     stream: null,
-    recording: false,
-    recorder: null,
-    chunks: [],
-    recStart: 0,
-    recTimer: null,
-    recAutoStop: null,
-    recKind: null,
-    compareActive: false,
+    loadedLut: {},        // id -> image
+    lutPromise: {},
+    compare: false,
+    split: 0.5,
+    bypass: false,
+    premium: false,
     pending: null,
+    pendingAction: null,
     objectURL: null,
     resultURL: null,
-    toastTimer: null
+    recording: false, recorder: null, chunks: [], recStart: 0, recTimer: null, recAutoStop: null, recKind: null,
+    toastTimer: null,
+    interacted: false,
+    lastTap: 0
   };
+  window.__studio = state;
 
   var renderer = null;
   var cameraBusy = false;
   var rafLive = 0;
   var rafStill = 0;
-  var MAX_RECORD_MS = 180000;
+  var splitAnim = 0;
 
-  // preview sizes: enough to look sharp on a phone, small enough that the GPU
-  // never has to push a full-resolution photo around at 60fps.
-  var MAX_PREVIEW_IMAGE = 1600;
-  var MAX_PREVIEW_CAMERA = 1440;
-
-  /* ---------------------------------------------------------------- helpers */
-  function toast(message, ms) {
-    els.toast.textContent = message;
+  /* -------------------------------------------------------------- helpers */
+  function toast(msg, ms) {
+    els.toast.textContent = msg;
     els.toast.hidden = false;
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(function () { els.toast.hidden = true; }, ms || 2200);
   }
-
   function pad(n) { return n < 10 ? '0' + n : String(n); }
-
-  // Lightweight timing marks (read back with performance.getEntriesByName).
-  function mark(name) {
-    try { performance.mark(name); } catch (e) { /* unsupported */ }
+  function stamp() {
+    var d = new Date();
+    return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
   }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function ease(t) { return 1 - Math.pow(1 - t, 3); }
 
-  // Invariants the page can be health-checked with: __frames counts paints and
-  // __uploads counts source texture uploads.
   window.__frames = 0;
   window.__lastRenderMs = 0;
 
-  function stamp() {
-    var d = new Date();
-    return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' +
-      pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+  /* --------------------------------------------------------------- storage */
+  function readLicense() {
+    try { return LICENSES.indexOf((localStorage.getItem('moody.license') || '').trim().toUpperCase()) >= 0; }
+    catch (e) { return false; }
+  }
+  function saveLicense(key) {
+    try { localStorage.setItem('moody.license', key.trim().toUpperCase()); } catch (e) { /* private mode */ }
   }
 
-  function download(file) {
-    var url = URL.createObjectURL(file);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = file.name;
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 15000);
-  }
-
-  function flash() {
-    var node = document.createElement('div');
-    node.className = 'flash';
-    document.body.appendChild(node);
-    requestAnimationFrame(function () {
-      node.style.opacity = '0';
-      setTimeout(function () { node.remove(); }, 260);
-    });
-  }
-
-  /* ------------------------------------------------------------ empty state */
-  function showEmpty(title, body, waiting) {
-    els.emptyTitle.textContent = title;
-    els.emptyBody.textContent = body;
-    els.empty.hidden = false;
-    els.empty.classList.toggle('waiting', !!waiting);
-  }
-
-  function hideEmpty() {
-    els.empty.hidden = true;
-    els.empty.classList.remove('waiting');
-  }
-
-  /* ------------------------------------------------------------------- LUTs */
+  /* ---------------------------------------------------------------- manifest */
   function loadImage(src) {
     return new Promise(function (resolve, reject) {
       var img = new Image();
+      img.decoding = 'async';
       img.onload = function () { resolve(img); };
       img.onerror = function () { reject(new Error('failed to load ' + src)); };
       img.src = src;
     });
   }
 
-  async function loadLuts() {
+  async function loadManifest() {
     var res = await fetch('luts/manifest.json?v=' + VERSION);
     var data = await res.json();
-    state.lutSize = data.size || 33;
-    // manifest and the four atlases go out together; the PNGs are also
-    // <link rel=preload>ed, so by now they are usually already in cache.
-    var images = await Promise.all(data.presets.map(function (p) {
-      return loadImage(p.atlas + '?v=' + VERSION);
-    }));
-    data.presets.forEach(function (p, i) {
-      state.luts[p.id] = { image: images[i], meta: p };
-    });
+    state.cats = data.categories.filter(function (c) { return c.id !== 'all'; });
     state.presets = data.presets;
-    renderer.lutSize = state.lutSize;
+    data.presets.forEach(function (p) { state.byId[p.id] = p; });
+    els.railCount.textContent = String(data.presets.length);
+  }
 
-    images.forEach(function (img, i) {
-      renderer.addLut(data.presets[i].id, img, state.lutSize);
+  function ensureLut(id) {
+    if (state.loadedLut[id]) { return Promise.resolve(state.loadedLut[id]); }
+    if (state.lutPromise[id]) { return state.lutPromise[id]; }
+    var meta = state.byId[id];
+    if (!meta) { return Promise.resolve(null); }
+    var p = loadImage(meta.atlas + '?v=' + VERSION).then(function (img) {
+      state.loadedLut[id] = img;
+      if (renderer) { renderer.addLut(id, img, 33); }
+      return img;
     });
-    renderPresets();
-    selectPreset(0);
+    state.lutPromise[id] = p;
+    return p;
+  }
+
+  function preloadCat(cat) {
+    var ids = state.presets.filter(function (p) { return p.cat === cat; }).map(function (p) { return p.id; });
+    return Promise.all(ids.map(function (id) { return ensureLut(id).catch(function () { return null; }); }));
+  }
+
+  /* -------------------------------------------------------------------- UI */
+  function renderCats() {
+    els.cats.innerHTML = '';
+    els.chips.innerHTML = '';
+    var counts = {};
+    state.presets.forEach(function (p) { counts[p.cat] = (counts[p.cat] || 0) + 1; });
+    state.cats.forEach(function (c) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'cat' + (c.id === state.cat ? ' on' : '');
+      b.setAttribute('role', 'tab');
+      b.innerHTML = '<span>' + c.label + '</span><span class="cat-n">' + (counts[c.id] || 0) + '</span>';
+      b.addEventListener('click', function () { setCat(c.id); });
+      els.cats.appendChild(b);
+
+      var chip = document.createElement('button');
+      chip.type = 'button'; chip.className = 'chip' + (c.id === state.cat ? ' on' : '');
+      chip.textContent = c.label;
+      chip.setAttribute('role', 'tab');
+      chip.addEventListener('click', function () { setCat(c.id); });
+      els.chips.appendChild(chip);
+    });
   }
 
   function renderPresets() {
+    var list = state.presets.filter(function (p) { return p.cat === state.cat; });
     els.presets.innerHTML = '';
-    state.presets.forEach(function (p, i) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'preset' + (i === 0 ? ' on' : '');
-      button.textContent = p.name;
-      button.setAttribute('role', 'tab');
-      button.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
-      button.addEventListener('click', function () { selectPreset(i); });
-      els.presets.appendChild(button);
+    list.forEach(function (p) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset' + (p.id === state.activeId ? ' on' : '');
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', p.id === state.activeId ? 'true' : 'false');
+      b.dataset.id = p.id;
+      var lock = state.premium ? '' : '';
+      b.innerHTML = '<span class="thumb"><img loading="lazy" decoding="async" src="' + p.thumb + '?v=' + VERSION + '" alt="">' + lock + '</span>' +
+                    '<span class="pname">' + p.ko + '</span>';
+      b.addEventListener('click', function () { selectPreset(p.id, true); });
+      els.presets.appendChild(b);
     });
   }
 
-  function selectPreset(index) {
-    state.presetIndex = index;
-    var preset = state.presets[index];
-    if (renderer && preset) { renderer.useLut(preset.id); }
-    Array.prototype.forEach.call(els.presets.children, function (node, i) {
-      node.classList.toggle('on', i === index);
-      node.setAttribute('aria-selected', i === index ? 'true' : 'false');
+  function markPreset() {
+    Array.prototype.forEach.call(els.presets.children, function (node) {
+      var on = node.dataset.id === state.activeId;
+      node.classList.toggle('on', on);
+      node.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+  }
+
+  async function setCat(cat, silent) {
+    state.cat = cat;
+    renderCats();
+    renderPresets();
+    preloadCat(cat);
+    if (!silent) {
+      var first = state.presets.filter(function (p) { return p.cat === cat; })[0];
+      if (first) { selectPreset(first.id, true); }
+    }
+  }
+
+  async function selectPreset(id, animate) {
+    var p = state.byId[id];
+    if (!p) { return; }
+    state.activeId = id;
+    state.index = state.presets.indexOf(p);
+    els.presetName.textContent = p.ko;
+    els.presetNote.textContent = p.note;
+    var cat = state.cats.filter(function (c) { return c.id === p.cat; })[0];
+    els.presetCat.textContent = cat ? cat.label : '';
+    markPreset();
+
+    var img = await ensureLut(id).catch(function () { return null; });
+    if (!img || !renderer) { return; }
+    renderer.useLut(id);
+    if (animate) { reveal(); } else { requestRender(); }
+    saveState();
+  }
+
+  function reveal() {
+    if (!renderer) { return; }
+    var dur = state.source && state.source.kind === 'camera' ? 300 : 700;
+    var t0 = performance.now();
+    cancelAnimationFrame(splitAnim);
+    state.compare = true;
+    els.compareUI.hidden = false;
+    renderer.setSplit(true, 1);
+    state.split = 1;
+    paintSplit();
+    function step(now) {
+      var t = clamp((now - t0) / dur, 0, 1);
+      var v = 1 - ease(t);
+      state.split = v;
+      renderer.setSplit(true, v);
+      paintSplit();
+      requestRender();
+      if (t < 1) { splitAnim = requestAnimationFrame(step); }
+      else {
+        state.compare = false;
+        els.compareUI.hidden = true;
+        renderer.setSplit(false, 0);
+        requestRender();
+      }
+    }
+    splitAnim = requestAnimationFrame(step);
+  }
+
+  function paintSplit() {
+    var pct = (state.split * 100).toFixed(2) + '%';
+    els.cmpLine.style.left = pct;
+    var left = els.compareUI.querySelector('.cmp-side.left');
+    var right = els.compareUI.querySelector('.cmp-side.right');
+    if (left) { left.style.opacity = state.split < 0.16 ? '0' : '1'; }
+    if (right) { right.style.opacity = state.split > 0.84 ? '0' : '1'; }
+  }
+
+  function setSplit(v) {
+    state.split = clamp(v, 0, 1);
+    if (renderer) { renderer.setSplit(state.compare, state.split); }
+    paintSplit();
     requestRender();
   }
 
-  /* --------------------------------------------------------------- schedule */
+  function setCompare(on) {
+    state.compare = !!on;
+    els.compareUI.hidden = !on;
+    if (on && state.split >= 0.995) { state.split = 0.55; }
+    if (renderer) { renderer.setSplit(on, state.split); }
+    els.compare.classList.toggle('is-on', on);
+    els.cmpLabel.textContent = on ? '전체 보기' : '원본 비교';
+    paintSplit();
+    requestRender();
+  }
+
+  function setBypass(on) {
+    state.bypass = !!on;
+    if (renderer) { renderer.setBypass(on); }
+    requestRender();
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem('moody.preset', state.activeId || '');
+      localStorage.setItem('moody.cat', state.cat);
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ------------------------------------------------------------- scheduling */
   function drawFrame() {
     var source = state.source;
     if (!renderer || !source) { return; }
@@ -205,87 +301,61 @@
     window.__frames += 1;
   }
 
-  function liveTick() {
-    rafLive = requestAnimationFrame(liveTick);
-    drawFrame();
-  }
-
-  function startLive() {
-    if (!rafLive) { rafLive = requestAnimationFrame(liveTick); }
-  }
-
-  function stopLive() {
-    if (rafLive) { cancelAnimationFrame(rafLive); rafLive = 0; }
-  }
-
+  function liveTick() { rafLive = requestAnimationFrame(liveTick); drawFrame(); }
+  function startLive() { if (!rafLive) { rafLive = requestAnimationFrame(liveTick); } }
+  function stopLive() { if (rafLive) { cancelAnimationFrame(rafLive); rafLive = 0; } }
   function isLive() {
-    var source = state.source;
-    if (!source) { return false; }
-    if (source.kind === 'camera') { return true; }
-    if (source.kind === 'video') { return !source.el.paused && !source.el.ended; }
+    var s = state.source;
+    if (!s) { return false; }
+    if (s.kind === 'camera') { return true; }
+    if (s.kind === 'video') { return !s.el.paused && !s.el.ended; }
     return false;
   }
-
-  function syncLoop() {
-    if (isLive()) { startLive(); } else { stopLive(); }
-  }
-
-  // One paint per change: no rAF loop while a still is on screen.
+  function syncLoop() { if (isLive()) { startLive(); } else { stopLive(); } }
   function requestRender() {
     if (rafLive || rafStill) { return; }
-    rafStill = requestAnimationFrame(function () {
-      rafStill = 0;
-      drawFrame();
-    });
+    rafStill = requestAnimationFrame(function () { rafStill = 0; drawFrame(); });
   }
 
   /* ----------------------------------------------------------------- source */
+  function showEmpty(title, body, waiting) {
+    els.emptyTitle.textContent = title;
+    els.emptyBody.textContent = body;
+    els.empty.hidden = false;
+    els.empty.classList.toggle('waiting', !!waiting);
+  }
+  function hideEmpty() { els.empty.hidden = true; els.empty.classList.remove('waiting'); }
+
   function setSource(source) {
     state.source = source;
     stopLive();
     syncLoop();
     hideEmpty();
     els.flip.disabled = source.kind !== 'camera';
-    updateShutterAppearance();
+    els.flip.style.opacity = source.kind === 'camera' ? '1' : '.35';
     requestRender();
-    if (source.kind === 'image') { mark('dm-photo-ready'); }
   }
 
   function revokeSourceURL() {
-    if (state.objectURL) {
-      URL.revokeObjectURL(state.objectURL);
-      state.objectURL = null;
-    }
+    if (state.objectURL) { URL.revokeObjectURL(state.objectURL); state.objectURL = null; }
   }
-
   function stopCamera() {
     if (state.stream) {
-      state.stream.getTracks().forEach(function (track) { track.stop(); });
+      state.stream.getTracks().forEach(function (t) { t.stop(); });
       state.stream = null;
     }
   }
-
   function cleanPreviousSource() {
     stopRecording();
     stopCamera();
     stopLive();
-    var previous = state.source;
+    var prev = state.source;
     state.source = null;
-    if (previous && previous.kind === 'video') {
-      try { previous.el.pause(); } catch (e) { /* already stopped */ }
-    }
-    if (previous) {
-      // drop the decoded still so a 48MP photo does not stay in memory
-      previous.full = null;
-    }
+    if (prev && prev.kind === 'video') { try { prev.el.pause(); } catch (e) {} }
+    if (prev) { prev.full = null; }
   }
-
-  function cameraFailure(title, body, message) {
-    if (state.source) {
-      toast(message, 3000);
-    } else {
-      showEmpty(title, body, false);
-    }
+  function cameraFailure(title, body, msg) {
+    if (state.source) { toast(msg, 3000); } else { showEmpty(title, body, false); }
   }
 
   async function openCamera(facing) {
@@ -293,46 +363,37 @@
     cameraBusy = true;
     var wanted = facing || state.facing || 'environment';
     cleanPreviousSource();
-
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       cameraBusy = false;
-      cameraFailure('카메라를 열 수 없습니다', 'HTTPS 주소에서는 카메라를, 지금은 사진 · 영상을 불러와 주세요.', '이 브라우저에서는 카메라를 열 수 없습니다');
+      cameraFailure('카메라를 열 수 없습니다', '브라우저에서 사진을 불러와 필터를 적용할 수 있습니다.', '이 브라우저에서는 카메라를 열 수 없습니다');
       return;
     }
-
-    if (!state.source) { showEmpty('카메라 여는 중', '권한을 허용해 주세요.', true); }
-
+    if (!state.source) { showEmpty('카메라를 여는 중', '권한을 허용해 주세요.', true); }
     try {
       var stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: wanted },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        },
+        video: { facingMode: { ideal: wanted }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false
       });
       var video = document.createElement('video');
-      video.muted = true;
-      video.playsInline = true;
-      video.setAttribute('playsinline', '');
-      video.setAttribute('webkit-playsinline', '');
-      video.autoplay = true;
+      video.muted = true; video.playsInline = true; video.autoplay = true;
+      video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
       video.srcObject = stream;
-      try { await video.play(); } catch (playError) { /* first frame still arrives */ }
+      try { await video.play(); } catch (e) {}
       state.stream = stream;
       state.facing = wanted;
+      hideEmpty();
       setSource({ kind: 'camera', el: video, label: wanted === 'user' ? '전면 카메라' : '후면 카메라' });
       revokeSourceURL();
     } catch (error) {
       var name = error && error.name ? error.name : '';
       if (name === 'NotAllowedError' || name === 'SecurityError') {
-        cameraFailure('카메라 권한이 필요합니다', '주소창의 카메라 아이콘에서 허용으로 바꾸거나, 사진 · 영상을 불러와 주세요.', '카메라 권한이 거부되었습니다. 설정에서 허용해 주세요');
-      } else if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'DevicesNotFoundError') {
-        cameraFailure('카메라를 찾지 못했습니다', '사진 · 영상을 불러와서 편집할 수 있습니다.', '카메라를 찾지 못했습니다');
-      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
-        cameraFailure('카메라를 사용할 수 없습니다', '다른 앱이 카메라를 쓰고 있는지 확인해 주세요. 사진 · 영상도 불러올 수 있습니다.', '카메라를 사용할 수 없습니다');
+        cameraFailure('카메라 권한이 필요합니다', '주소창의 카메라 아이콘에서 허용으로 바꾸거나, 사진을 불러와 주세요.', '카메라 권한이 거부되었습니다');
+      } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+        cameraFailure('카메라를 찾지 못했습니다', '사진을 불러와서 편집할 수 있습니다.', '카메라를 찾지 못했습니다');
+      } else if (name === 'NotReadableError') {
+        cameraFailure('카메라를 쓸 수 없습니다', '다른 앱이 카메라를 쓰고 있는지 확인해 주세요.', '카메라를 사용할 수 없습니다');
       } else {
-        cameraFailure('카메라를 열 수 없습니다', 'HTTPS 주소에서 열거나, 사진 · 영상을 불러와 주세요.', '카메라를 열 수 없습니다. HTTPS 주소에서 다시 시도해 주세요');
+        cameraFailure('카메라를 열 수 없습니다', '사진을 불러와서 편집할 수 있습니다.', '카메라를 열 수 없습니다');
       }
     } finally {
       cameraBusy = false;
@@ -346,8 +407,7 @@
     var pw = Math.max(1, Math.round(w * scale));
     var ph = Math.max(1, Math.round(h * scale));
     var canvas = document.createElement('canvas');
-    canvas.width = pw;
-    canvas.height = ph;
+    canvas.width = pw; canvas.height = ph;
     var ctx = canvas.getContext('2d', { alpha: false });
     ctx.imageSmoothingEnabled = true;
     if ('imageSmoothingQuality' in ctx) { ctx.imageSmoothingQuality = 'high'; }
@@ -356,79 +416,49 @@
   }
 
   async function openImageFile(file) {
-    mark('dm-photo-select');
     var url = URL.createObjectURL(file);
     var previousURL = state.objectURL;
     var img = new Image();
     img.decoding = 'async';
     img.src = url;
-    try {
-      // async decode keeps the main thread free while a 12–48MP photo unpacks
-      await img.decode();
-    } catch (error) {
-      URL.revokeObjectURL(url);
-      toast('이 사진은 열 수 없습니다', 3000);
-      return;
-    }
-    mark('dm-photo-decoded');
+    try { await img.decode(); }
+    catch (e) { URL.revokeObjectURL(url); toast('이 사진은 열 수 없습니다', 3000); return; }
     cleanPreviousSource();
     state.objectURL = url;
     if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
     var preview = imagePreviewCanvas(img);
-    mark('dm-photo-preview');
-    setSource({
-      kind: 'image',
-      el: preview,
-      full: img,
-      width: img.naturalWidth,
-      height: img.naturalHeight,
-      label: '불러온 사진'
-    });
+    setSource({ kind: 'image', el: preview, full: img, width: img.naturalWidth, height: img.naturalHeight, label: '불러온 사진' });
+    reveal();
+    updateSaveMeta();
   }
 
   function openVideoFile(file) {
     var url = URL.createObjectURL(file);
     var video = document.createElement('video');
-    video.src = url;
-    video.loop = true;
-    video.muted = true;
-    video.playsInline = true;
-    video.setAttribute('playsinline', '');
-    video.setAttribute('webkit-playsinline', '');
+    video.src = url; video.loop = true; video.muted = true; video.playsInline = true;
+    video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
     video.preload = 'auto';
-    var onReady = function () {
-      video.removeEventListener('loadeddata', onReady);
+    video.addEventListener('loadeddata', function () {
       var previousURL = state.objectURL;
       cleanPreviousSource();
       state.objectURL = url;
       if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
       setSource({ kind: 'video', el: video, label: '불러온 영상' });
-      if (state.mode === 'photo') {
-        video.pause();
-        if (video.duration > 0.15) { video.currentTime = 0.1; }
-      } else {
-        video.play().catch(function () { toast('화면을 눌러 재생하세요'); });
-      }
-    };
-    video.addEventListener('loadeddata', onReady);
+      if (state.mode === 'photo') { video.pause(); if (video.duration > 0.15) { video.currentTime = 0.1; } }
+      else { video.play().catch(function () { toast('화면을 눌러 재생하세요'); }); }
+      updateSaveMeta();
+    });
     video.addEventListener('error', function () { toast('이 영상은 브라우저에서 열 수 없습니다', 3000); });
     ['play', 'pause', 'ended', 'seeked', 'loadedmetadata'].forEach(function (name) {
       video.addEventListener(name, function () {
-        if (state.source && state.source.el === video) {
-          syncLoop();
-          requestRender();
-        }
+        if (state.source && state.source.el === video) { syncLoop(); requestRender(); }
       });
     });
   }
 
   function openFile(file) {
     if (!file) { return; }
-    if (file.type.indexOf('video') === 0) {
-      openVideoFile(file);
-    } else {
-      openImageFile(file);
-    }
+    if (file.type.indexOf('video') === 0) { openVideoFile(file); } else { openImageFile(file); }
   }
 
   /* ------------------------------------------------------------------- mode */
@@ -440,113 +470,85 @@
       node.classList.toggle('on', on);
       node.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    updateShutterAppearance();
-    var source = state.source;
-    if (source && source.kind === 'video') {
-      if (mode === 'photo') { source.el.pause(); }
-      else { source.el.play().catch(function () {}); }
+    var s = state.source;
+    if (s && s.kind === 'video') {
+      if (mode === 'photo') { s.el.pause(); } else { s.el.play().catch(function () {}); }
     }
+    updateSaveMeta();
   }
 
-  function updateShutterAppearance() {
-    els.shutter.classList.toggle('video', state.mode === 'video');
-    els.shutter.classList.toggle('recording', state.recording);
-    els.shutter.setAttribute('aria-label', state.recording ? '녹화 중지' : (state.mode === 'video' ? '녹화 시작' : '사진 촬영'));
-  }
-
-  /* --------------------------------------------------------------- compare */
-  function setCompare(on) {
-    if (state.compareActive === on) { return; }
-    state.compareActive = on;
-    if (renderer) { renderer.setBypass(on); }
-    els.compare.classList.toggle('is-on', on);
-    requestRender();
+  function updateSaveMeta() {
+    var s = state.source;
+    var meta = '1080px까지 무료. 원본 화질은 언락.';
+    if (s && s.kind === 'image') {
+      var long = Math.max(s.width, s.height);
+      meta = s.width + '×' + s.height + ' · ' + (state.premium ? '원본 화질 저장 가능' : (long > FREE_MAX_SIDE ? '원본은 ' + PRO_MAX_SIDE + 'px까지' : '원본 화질 저장 가능'));
+    } else if (s && (s.kind === 'video')) {
+      meta = state.premium ? '영상 저장 가능' : '영상 저장은 언락 후';
+    } else if (s && s.kind === 'camera') {
+      meta = state.premium ? '촬영 원본 화질 저장' : '1080px까지 무료';
+    }
+    els.saveMeta.textContent = meta;
+    els.saveBadge.textContent = state.premium ? '언락됨' : '무료';
+    els.saveBadge.classList.toggle('pro', state.premium);
   }
 
   /* --------------------------------------------------------------- recording */
   function pickMimeType() {
     if (!window.MediaRecorder) { return null; }
-    var candidates = [
-      'video/mp4;codecs=avc1.42E01E',
-      'video/mp4',
-      'video/webm;codecs=vp9',
-      'video/webm;codecs=vp8',
-      'video/webm'
-    ];
-    for (var i = 0; i < candidates.length; i++) {
-      try {
-        if (MediaRecorder.isTypeSupported(candidates[i])) { return candidates[i]; }
-      } catch (e) { /* keep looking */ }
+    var c = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    for (var i = 0; i < c.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(c[i])) { return c[i]; } } catch (e) {}
     }
     return '';
   }
 
   function startRecording(kind) {
     if (state.recording) { return false; }
-    if (!window.MediaRecorder || !els.canvas.captureStream) {
-      toast('이 브라우저는 영상 녹화를 지원하지 않습니다', 3000);
-      return false;
-    }
+    if (!window.MediaRecorder || !els.canvas.captureStream) { toast('이 브라우저는 영상 녹화를 지원하지 않습니다', 3000); return false; }
     var mime = pickMimeType();
-    if (mime === null) {
-      toast('이 브라우저는 영상 녹화를 지원하지 않습니다', 3000);
-      return false;
-    }
+    if (mime === null) { toast('이 브라우저는 영상 녹화를 지원하지 않습니다', 3000); return false; }
     try {
       var stream = els.canvas.captureStream(30);
       state.recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    } catch (error) {
-      toast('녹화를 시작할 수 없습니다', 2600);
-      return false;
-    }
+    } catch (e) { toast('녹화를 시작할 수 없습니다', 2600); return false; }
     state.chunks = [];
     state.recKind = kind;
     state.recording = true;
     state.recStart = Date.now();
-    state.recorder.ondataavailable = function (event) {
-      if (event.data && event.data.size > 0) { state.chunks.push(event.data); }
-    };
-    state.recorder.onstop = function () { finishRecording(); };
+    state.recorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) { state.chunks.push(ev.data); } };
+    state.recorder.onstop = finishRecording;
     state.recorder.start(250);
-
-    updateShutterAppearance();
     els.recBadge.hidden = false;
     els.recTime.textContent = '00:00';
     state.recTimer = setInterval(function () {
-      var elapsed = Date.now() - state.recStart;
-      var total = Math.floor(elapsed / 1000);
-      els.recTime.textContent = pad(Math.floor(total / 60)) + ':' + pad(total % 60);
+      var t = Math.floor((Date.now() - state.recStart) / 1000);
+      els.recTime.textContent = pad(Math.floor(t / 60)) + ':' + pad(t % 60);
     }, 500);
-    state.recAutoStop = setTimeout(function () { stopRecording(); }, MAX_RECORD_MS);
+    state.recAutoStop = setTimeout(stopRecording, MAX_RECORD_MS);
     return true;
   }
 
   function stopRecording() {
     if (!state.recording || !state.recorder) { return; }
-    if (state.recorder.state !== 'inactive') {
-      try { state.recorder.stop(); } catch (e) { /* already stopped */ }
-    }
+    if (state.recorder.state !== 'inactive') { try { state.recorder.stop(); } catch (e) {} }
     state.recording = false;
     clearInterval(state.recTimer);
     clearTimeout(state.recAutoStop);
     els.recBadge.hidden = true;
-    updateShutterAppearance();
   }
 
   function finishRecording() {
     var mime = state.recorder && state.recorder.mimeType ? state.recorder.mimeType : 'video/mp4';
     var type = mime.split(';')[0] || 'video/mp4';
-    var extension = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+    var ext = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
     var blob = new Blob(state.chunks, { type: type });
     state.chunks = [];
     var wasExport = state.recKind === 'export';
     state.recKind = null;
-    if (!blob.size) {
-      toast('녹화된 내용이 없습니다', 2400);
-      return;
-    }
-    var file = new File([blob], 'dark-moody-' + stamp() + '.' + extension, { type: type });
-    showResult(file, type.indexOf('video') === 0 ? 'video' : 'file');
+    if (!blob.size) { toast('녹화된 내용이 없습니다', 2400); return; }
+    var file = new File([blob], 'moody-' + stamp() + '.' + ext, { type: type });
+    showResult(file, 'video');
     if (wasExport && state.source && state.source.kind === 'video') {
       state.source.el.currentTime = 0;
       state.source.el.loop = true;
@@ -554,306 +556,373 @@
   }
 
   /* ---------------------------------------------------------------- capture */
-  async function captureStill() {
-    var source = state.source;
-    if (!source) {
-      openCamera(state.facing);
-      return;
-    }
-    var preset = state.presets[state.presetIndex];
-    var lut = preset ? state.luts[preset.id] : null;
-    if (!lut) { toast('프리셋을 아직 불러오지 못했습니다'); return; }
-    if (source.kind === 'video' && source.el.readyState < 2) {
-      toast('영상 프레임을 읽지 못했습니다. 잠시 후 다시 시도해 주세요', 2600);
-      return;
-    }
-
-    if (els.shutter.classList.contains('busy')) { return; }
-    els.shutter.classList.add('busy');
-    flash();
-    // full resolution only here: the preview texture is the small one
-    var el = source.kind === 'image' ? (source.full || source.el) : source.el;
+  async function captureStill(maxSide) {
+    var s = state.source;
+    if (!s) { openCamera(state.facing); return; }
+    var preset = state.byId[state.activeId];
+    var img = state.loadedLut[state.activeId];
+    if (!preset) { return; }
+    if (!img) { toast('프리셋을 불러오는 중입니다', 1600); return; }
+    if (s.kind === 'video' && s.el.readyState < 2) { toast('영상 프레임을 읽지 못했습니다', 2600); return; }
+    if (els.saveTop.disabled) { return; }
+    els.saveTop.disabled = true;
+    var el = s.kind === 'image' ? (s.full || s.el) : s.el;
     try {
-      var result = await LutRenderer.renderStill(el, lut.image, state.lutSize, state.intensity);
-      if (!result) {
-        toast('프레임을 읽지 못했습니다. 잠시 후 다시 시도해 주세요', 2600);
-        return;
-      }
-      var blob = await new Promise(function (resolve) {
-        result.canvas.toBlob(resolve, 'image/jpeg', 0.95);
-      });
+      var result = await LutRenderer.renderStill(el, img, 33, state.intensity, maxSide);
+      if (!result) { toast('프레임을 읽지 못했습니다', 2600); return; }
+      var blob = await new Promise(function (res) { result.canvas.toBlob(res, 'image/jpeg', 0.95); });
       result.renderer.dispose();
       if (!blob) { toast('저장할 수 없습니다', 2400); return; }
-      var file = new File([blob], 'dark-moody-' + stamp() + '.jpg', { type: 'image/jpeg' });
-      showResult(file, 'image');
-    } catch (error) {
+      var ok = await finishImage(blob, result.width, result.height);
+      if (ok) { song(); }
+    } catch (e) {
       toast('사진을 저장하지 못했습니다', 2600);
     } finally {
-      els.shutter.classList.remove('busy');
+      els.saveTop.disabled = false;
     }
   }
 
-  function exportFilteredVideo() {
-    var source = state.source;
-    if (!source || source.kind !== 'video') { return; }
-    if (state.recording) { stopRecording(); return; }
-    var video = source.el;
-    if (!video.duration || !isFinite(video.duration)) {
-      toast('영상 길이를 읽지 못했습니다', 2400);
-      return;
-    }
-    video.pause();
-    video.loop = false;
-    try { video.currentTime = 0; } catch (error) { /* first frame not ready yet */ }
-    if (!startRecording('export')) {
-      video.loop = true;
-      return;
-    }
-    toast('처음부터 재생하며 저장합니다', 2600);
+  function finishImage(blob, w, h) {
+    return new Promise(function (resolve) {
+      var file = new File([blob], 'moody-' + stamp() + '.jpg', { type: 'image/jpeg' });
+      showResult(file, 'image', w, h);
+      resolve(true);
+    });
+  }
 
-    var finished = false;
+  function song() { /* flash hook kept small */ }
+
+  function exportFilteredVideo() {
+    var s = state.source;
+    if (!s || s.kind !== 'video') { return; }
+    if (!state.premium) { openPaywall('영상 저장'); return; }
+    if (state.recording) { stopRecording(); return; }
+    var v = s.el;
+    if (!v.duration || !isFinite(v.duration)) { toast('영상 길이를 읽지 못했습니다', 2400); return; }
+    v.pause(); v.loop = false;
+    try { v.currentTime = 0; } catch (e) {}
+    if (!startRecording('export')) { v.loop = true; return; }
+    toast('처음부터 재생하며 저장합니다', 2600);
+    var done = false;
     var safety = null;
-    var onEnded = function () {
-      if (finished) { return; }
-      finished = true;
-      video.removeEventListener('ended', onEnded);
+    var onEnd = function () {
+      if (done) { return; }
+      done = true;
+      v.removeEventListener('ended', onEnd);
       if (safety) { clearTimeout(safety); }
       stopRecording();
     };
-    video.addEventListener('ended', onEnded);
-    // stop even if the media never reports its end (stalled decode, looping asset)
-    safety = setTimeout(onEnded, Math.min(300000, video.duration * 1000 + 4000));
-    var playback = video.play();
-    if (playback && typeof playback.catch === 'function') {
-      playback.catch(function () {
-        toast('재생을 시작하지 못했습니다', 2400);
-        onEnded();
-      });
-    }
+    v.addEventListener('ended', onEnd);
+    safety = setTimeout(onEnd, Math.min(300000, v.duration * 1000 + 4000));
+    var p = v.play();
+    if (p && p.catch) { p.catch(function () { onEnd(); }); }
   }
 
-  /* ------------------------------------------------------------ result sheet */
-  function showResult(file, kind) {
+  /* ----------------------------------------------------------------- result */
+  function showResult(file, kind, w, h) {
     state.pending = file;
-    var sheet = document.getElementById('result');
-    var preview = document.getElementById('resultPreview');
-    var name = document.getElementById('resultName');
     if (state.resultURL) { URL.revokeObjectURL(state.resultURL); }
     var url = URL.createObjectURL(file);
     state.resultURL = url;
-
-    if (kind === 'image') {
-      preview.innerHTML = '<img src="' + url + '" alt="">';
-    } else {
-      preview.innerHTML = '<video src="' + url + '" playsinline muted loop autoplay></video>';
-    }
+    els.resultPreview.innerHTML = kind === 'image'
+      ? '<img src="' + url + '" alt="">'
+      : '<video src="' + url + '" playsinline muted loop autoplay></video>';
     var size = file.size > 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.round(file.size / 1024) + ' KB';
-    name.textContent = file.name.replace('dark-moody-', '') + ' · ' + size;
-    sheet.hidden = false;
-
-    document.getElementById('resultShare').onclick = function () { sharePending(); };
-    document.getElementById('resultSave').onclick = function () { savePending(); };
-    document.getElementById('resultClose').onclick = function () {
-      sheet.hidden = true;
-      preview.innerHTML = '';
-      state.pending = null;
-    };
+    els.resultName.textContent = kind === 'image' ? '사진 저장 준비' : '영상 저장 준비';
+    els.resultInfo.textContent = (w && h ? w + '×' + h + ' · ' : '') + size;
+    els.result.hidden = false;
+    els.resultShare.onclick = sharePending;
+    els.resultSave.onclick = downloadPending;
+    els.resultClose.onclick = function () { els.result.hidden = true; els.resultPreview.innerHTML = ''; state.pending = null; };
   }
 
-  function savePending() {
+  function downloadPending() {
     if (!state.pending) { return; }
-    download(state.pending);
-    toast('다운로드했습니다. 사진첩은 공유 시트로 저장됩니다', 2800);
+    var a = document.createElement('a');
+    a.href = state.resultURL;
+    a.download = state.pending.name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('다운로드했습니다', 2200);
   }
 
   async function sharePending() {
     if (!state.pending) { return; }
-    var file = state.pending;
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-        return;
-      } catch (error) {
-        if (error && error.name === 'AbortError') { return; }
-      }
+    if (navigator.canShare && navigator.canShare({ files: [state.pending] })) {
+      try { await navigator.share({ files: [state.pending] }); return; }
+      catch (e) { if (e && e.name === 'AbortError') { return; } }
     }
-    toast('이 브라우저는 공유를 지원하지 않습니다. 다운로드를 사용해 주세요', 3000);
+    toast('공유를 지원하지 않습니다. 다운로드를 사용해 주세요', 2800);
   }
 
-  /* --------------------------------------------------------------- shutter */
-  function onShutter() {
-    if (state.recording) {
-      if (state.recKind === 'export' && state.source && state.source.kind === 'video') {
-        state.source.el.pause();
-      }
-      stopRecording();
-      return;
+  /* ---------------------------------------------------------------- paywall */
+  function openPaywall(reason) {
+    state.pendingAction = reason || null;
+    els.paywall.hidden = false;
+    if (reason === '영상 저장') {
+      els.payMsg.textContent = '영상 저장은 언락 후 가능합니다. 데모 키 STUDIO-DEMO로 흐름을 확인할 수 있습니다.';
     }
-    var source = state.source;
-    if (!source) {
-      if (state.mode === 'photo') { openCamera(state.facing); }
-      return;
+  }
+  function closePaywall() { els.paywall.hidden = true; state.pendingAction = null; }
+
+  function applyKey() {
+    var key = (els.keyInput.value || '').trim().toUpperCase();
+    if (LICENSES.indexOf(key) >= 0) {
+      state.premium = true;
+      saveLicense(key);
+      els.payMsg.textContent = '언락되었습니다. 이제 원본 화질과 영상 저장이 열립니다.';
+      els.payMsg.classList.add('ok');
+      updateSaveMeta();
+      toast('원본 화질 저장이 열렸습니다', 2400);
+      var action = state.pendingAction;
+      setTimeout(function () {
+        closePaywall();
+        if (action === '영상 저장') { exportFilteredVideo(); }
+      }, 700);
+    } else {
+      els.payMsg.textContent = '키를 확인해 주세요. 데모 키는 STUDIO-DEMO 입니다.';
+      els.payMsg.classList.remove('ok');
     }
-    if (state.mode === 'photo') {
-      captureStill();
-      return;
-    }
-    if (source.kind === 'camera') {
-      startRecording('camera');
-      return;
-    }
-    if (source.kind === 'video') {
+  }
+
+  /* ---------------------------------------------------------------- actions */
+  function requestSaveHD() {
+    var s = state.source;
+    if (!s) { openCamera(state.facing); return; }
+    if (state.mode === 'video') {
+      if (s.kind === 'camera') { state.recording ? stopRecording() : startRecording('camera'); return; }
       exportFilteredVideo();
       return;
     }
-    toast('영상 모드에서는 카메라나 영상 파일이 필요합니다', 2600);
+    if (s.kind === 'image') {
+      var long = Math.max(s.width, s.height);
+      if (long > FREE_MAX_SIDE && !state.premium) { openPaywall('원본 화질'); return; }
+      captureStill(state.premium ? PRO_MAX_SIDE : FREE_MAX_SIDE);
+      return;
+    }
+    captureStill(state.premium ? PRO_MAX_SIDE : FREE_MAX_SIDE);
+  }
+
+  function requestSaveSD() {
+    var s = state.source;
+    if (!s) { openCamera(state.facing); return; }
+    if (state.mode === 'video') { requestSaveHD(); return; }
+    captureStill(FREE_MAX_SIDE);
+  }
+
+  function onShutter() {
+    if (state.recording) { stopRecording(); return; }
+    if (state.mode === 'video') { requestSaveHD(); return; }
+    requestSaveHD();
   }
 
   /* ------------------------------------------------------------------- wire */
+  function bindSplit() {
+    var dragging = false;
+    var moved = false;
+    var startX = 0;
+
+    function point(e) {
+      var r = els.stage.getBoundingClientRect();
+      var x = (e.clientX - r.left) / r.width;
+      return clamp(x, 0, 1);
+    }
+
+    els.stage.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button, .sheet, .modal')) { return; }
+      if (!state.source) { return; }
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      els.stage.setPointerCapture(e.pointerId);
+    });
+
+    els.stage.addEventListener('pointermove', function (e) {
+      if (!dragging) { return; }
+      if (!moved && Math.abs(e.clientX - startX) > 6) {
+        moved = true;
+        setCompare(true);
+      }
+      if (moved) { setSplit(point(e)); }
+    });
+
+    function end(e) {
+      if (!dragging) { return; }
+      dragging = false;
+      if (moved) {
+        state.interacted = true;
+        if (state.split < 0.02) { setCompare(false); }
+        maybeNudge();
+      } else if (state.source && state.source.kind === 'video') {
+        var v = state.source.el;
+        if (v.paused) { v.play().catch(function () {}); } else { v.pause(); }
+      }
+    }
+    els.stage.addEventListener('pointerup', end);
+    els.stage.addEventListener('pointercancel', end);
+
+    // drag the knob itself
+    els.cmpLine.addEventListener('pointerdown', function (e) {
+      e.stopPropagation();
+      dragging = true;
+      moved = true;
+      els.cmpLine.setPointerCapture(e.pointerId);
+    });
+    els.cmpLine.addEventListener('pointermove', function (e) {
+      if (dragging && moved) { setSplit(point(e)); }
+    });
+    els.cmpLine.addEventListener('pointerup', function () { dragging = false; });
+  }
+
+  function maybeNudge() {
+    if (state.nudged) { return; }
+    state.nudged = true;
+    els.saveHD.classList.add('nudge');
+    setTimeout(function () { els.saveHD.classList.remove('nudge'); }, 2600);
+    toast('마음에 들면 원본 화질로 저장하세요', 2400);
+  }
+
   function bind() {
     els.intensity.addEventListener('input', function () {
-      var value = Number(els.intensity.value);
-      state.intensity = value / 100;
+      var v = Number(els.intensity.value);
+      state.intensity = v / 100;
       if (renderer) { renderer.setIntensity(state.intensity); }
-      els.intensityOut.textContent = String(value);
-      els.intensity.style.setProperty('--fill', value + '%');
+      els.intOut.textContent = String(v);
+      els.intensity.style.setProperty('--fill', v + '%');
       requestRender();
     });
     els.intensity.style.setProperty('--fill', '100%');
 
-    els.shutter.addEventListener('click', onShutter);
+    els.compare.addEventListener('click', function () {
+      setCompare(!state.compare);
+      if (state.compare) { els.cmpLabel.textContent = '전체 보기'; }
+    });
 
     els.flip.addEventListener('click', function () {
       if (!state.source || state.source.kind !== 'camera') { return; }
       openCamera(state.facing === 'user' ? 'environment' : 'user');
     });
 
-    els.library.addEventListener('click', function () {
-      els.sheet.hidden = false;
+    els.full.addEventListener('click', function () {
+      var on = els.app.classList.toggle('theater');
+      els.full.setAttribute('aria-label', on ? '화면 복원' : '화면 크게');
+      setTimeout(function () { requestRender(); }, 60);
     });
+
+    els.open.addEventListener('click', function () { els.sheet.hidden = false; });
+    els.saveTop.addEventListener('click', requestSaveHD);
+    els.saveHD.addEventListener('click', requestSaveHD);
+    els.saveSD.addEventListener('click', requestSaveSD);
 
     els.emptyCamera.addEventListener('click', function () { openCamera(state.facing); });
     els.emptyFile.addEventListener('click', function () { els.fileInput.click(); });
 
-    els.sheet.addEventListener('click', function (event) {
-      var button = event.target.closest('[data-action]');
-      if (!button) {
-        if (event.target === els.sheet) { els.sheet.hidden = true; }
-        return;
-      }
-      var action = button.getAttribute('data-action');
+    els.sheet.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-action]');
+      if (!b) { if (e.target === els.sheet) { els.sheet.hidden = true; } return; }
+      var a = b.getAttribute('data-action');
       els.sheet.hidden = true;
-      if (action === 'camera') { openCamera(state.facing); }
-      else if (action === 'file') { els.fileInput.click(); }
+      if (a === 'camera') { openCamera(state.facing); }
+      else if (a === 'file') { els.fileInput.click(); }
     });
 
     els.fileInput.addEventListener('change', function () {
-      var file = els.fileInput.files && els.fileInput.files[0];
+      var f = els.fileInput.files && els.fileInput.files[0];
       els.fileInput.value = '';
-      openFile(file);
+      openFile(f);
     });
 
-    Array.prototype.forEach.call(document.querySelectorAll('.mode'), function (node) {
-      node.addEventListener('click', function () { setMode(node.getAttribute('data-mode')); });
+    Array.prototype.forEach.call(document.querySelectorAll('.mode'), function (n) {
+      n.addEventListener('click', function () { setMode(n.getAttribute('data-mode')); });
     });
 
-    els.compare.addEventListener('pointerdown', function (event) {
-      event.preventDefault();
-      setCompare(true);
+    els.payClose.addEventListener('click', closePaywall);
+    els.paywall.addEventListener('click', function (e) { if (e.target === els.paywall) { closePaywall(); } });
+    els.keyApply.addEventListener('click', applyKey);
+    els.keyInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { applyKey(); } });
+    Array.prototype.forEach.call(document.querySelectorAll('.plan'), function (p) {
+      p.addEventListener('click', function () {
+        els.payMsg.textContent = '결제는 아직 연결 전입니다. 라이선스 키로 먼저 열 수 있어요.';
+        els.payMsg.classList.remove('ok');
+        els.keyInput.focus();
+      });
     });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
-      els.compare.addEventListener(name, function () { setCompare(false); });
-    });
-
-    // press and hold on the preview to peek at the original
-    var pressTimer = null;
-    var stage = els.canvas;
-    stage.addEventListener('pointerdown', function () {
-      pressTimer = setTimeout(function () { setCompare(true); }, 180);
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
-      stage.addEventListener(name, function () {
-        clearTimeout(pressTimer);
-        var held = state.compareActive;
-        setCompare(false);
-        if (!held && name === 'pointerup' && state.source && state.source.kind === 'video') {
-          var video = state.source.el;
-          if (video.paused) { video.play().catch(function () {}); } else { video.pause(); }
-        }
+    Array.prototype.forEach.call(document.querySelectorAll('.pay-link'), function (b) {
+      b.addEventListener('click', function () {
+        els.payMsg.textContent = '카카오페이 · 네이버페이 · 카드 연결을 준비 중입니다.';
+        els.payMsg.classList.remove('ok');
       });
     });
 
-    // iOS Safari keeps pinch-zooming the whole page even with user-scalable=no,
-    // and the browser's zoom cannot be scaled back down from inside the page,
-    // so the gesture has to be refused before it starts. Safari reports a
-    // pinch as its own `gesture*` events; other engines only send the touches.
-    ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (name) {
-      document.addEventListener(name, function (event) { event.preventDefault(); }, { passive: false });
+    // iOS Safari zoom guards
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
+      document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
     });
-
-    document.addEventListener('touchstart', function (event) {
-      if (event.touches.length > 1) { event.preventDefault(); }
-    }, { passive: false, capture: true });
-
-    document.addEventListener('touchmove', function (event) {
-      if (event.touches.length > 1) { event.preventDefault(); }
-    }, { passive: false, capture: true });
-
-    // Double tap: the second tap inside 300ms is refused so Safari cannot zoom.
-    // Cancelling its touchend would also cancel the tap's click, so anything
-    // that is meant to be pressed keeps its taps — touch-action in the CSS
-    // already covers double-tap zoom there.
-    var lastTapAt = 0;
-    document.addEventListener('touchend', function (event) {
-      if (event.touches.length) { return; }
+    document.addEventListener('touchstart', function (e) { if (e.touches.length > 1) { e.preventDefault(); } }, { passive: false, capture: true });
+    document.addEventListener('touchmove', function (e) { if (e.touches.length > 1) { e.preventDefault(); } }, { passive: false, capture: true });
+    document.addEventListener('touchend', function (e) {
+      if (e.touches.length) { return; }
       var now = Date.now();
-      var isDoubleTap = now - lastTapAt < 300;
-      lastTapAt = now;
-      if (!isDoubleTap) { return; }
-      var target = event.target;
-      if (target && target.closest &&
-          target.closest('button, input, label, a, [role="tab"], .sheet-item')) { return; }
-      event.preventDefault();
+      var dbl = now - state.lastTap < 300;
+      state.lastTap = now;
+      if (!dbl) { return; }
+      var t = e.target;
+      if (t && t.closest && t.closest('button, input, label, a, [role="tab"], .sheet-item')) { return; }
+      e.preventDefault();
     }, { passive: false });
 
-    window.addEventListener('resize', requestRender);
-    window.addEventListener('orientationchange', function () { setTimeout(requestRender, 120); });
-
+    if ('ResizeObserver' in window) {
+      var ro = new ResizeObserver(function () { requestRender(); });
+      ro.observe(els.stage);
+    }
+    window.addEventListener('orientationchange', function () { setTimeout(requestRender, 160); });
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden && state.recording) { stopRecording(); }
-      if (document.hidden) { stopLive(); }
+      if (document.hidden) { if (state.recording) { stopRecording(); } stopLive(); }
       else { syncLoop(); requestRender(); }
     });
   }
 
-  /* ------------------------------------------------------------------- main */
+  /* -------------------------------------------------------------------- boot */
   async function main() {
     try {
       renderer = new LutRenderer(els.canvas);
-    } catch (error) {
-      showEmpty('WebGL을 사용할 수 없습니다', '이 브라우저에서는 카메라 필터를 그릴 수 없습니다.', false);
-      console.error(error);
+    } catch (e) {
+      showEmpty('WebGL을 사용할 수 없습니다', '이 브라우저에서는 필터를 그릴 수 없습니다.', false);
       return;
     }
+    state.premium = readLicense();
     bind();
-    updateShutterAppearance();
-    els.flip.disabled = true;
+    bindSplit();
+    updateSaveMeta();
 
-    // camera first (it is what the user came for), LUTs in parallel
-    var camera = openCamera('environment');
+    var camera = openCamera('environment').catch(function () {});
+
     try {
-      await loadLuts();
-    } catch (error) {
-      toast('프리셋을 불러오지 못했습니다', 4000);
-      console.error(error);
+      await loadManifest();
+    } catch (e) {
+      showEmpty('프리셋을 불러오지 못했습니다', '잠시 후 새로고침해 주세요.', false);
+      await camera;
+      return;
     }
+
+    renderCats();
+    var savedCat = null;
+    try { savedCat = localStorage.getItem('moody.cat'); } catch (e) {}
+    state.cat = (savedCat && state.cats.some(function (c) { return c.id === savedCat; })) ? savedCat : 'dark';
+    renderPresets();
+
+    // first preset is ready before the camera finishes, so the view is never blank
+    await selectPreset('dark-moody-presets', false);
+    preloadCat(state.cat);
     await camera;
     requestRender();
+
+    // warm the next category in the background
+    setTimeout(function () { preloadCat('dark'); }, 1200);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', main);
-  } else {
-    main();
-  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', main); }
+  else { main(); }
 })();
