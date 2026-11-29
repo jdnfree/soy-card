@@ -400,26 +400,38 @@
     if (!source || source.kind !== 'video') { return; }
     if (state.recording) { stopRecording(); return; }
     var video = source.el;
+    if (!video.duration || !isFinite(video.duration)) {
+      toast('영상 길이를 읽지 못했습니다', 2400);
+      return;
+    }
     video.pause();
-    video.currentTime = 0;
     video.loop = false;
-    var started = startRecording('export');
-    if (!started) { video.loop = true; return; }
-    toast('영상을 다시 재생하며 저장합니다', 2600);
+    try { video.currentTime = 0; } catch (error) { /* first frame not ready yet */ }
+    if (!startRecording('export')) {
+      video.loop = true;
+      return;
+    }
+    toast('처음부터 재생하며 저장합니다', 2600);
+
+    var finished = false;
+    var safety = null;
     var onEnded = function () {
+      if (finished) { return; }
+      finished = true;
       video.removeEventListener('ended', onEnded);
+      if (safety) { clearTimeout(safety); }
       stopRecording();
     };
-    /** keep playing from the start while the canvas is being recorded */
-    var play = function () {
-      video.play().catch(function () {
-        toast('재생을 시작하지 못했습니다', 2400);
-        stopRecording();
-      });
-    };
-    if (video.readyState >= 2) { play(); }
-    else { video.addEventListener('loadeddata', play, { once: true }); }
     video.addEventListener('ended', onEnded);
+    // stop even if the media never reports its end (stalled decode, looping asset)
+    safety = setTimeout(onEnded, Math.min(300000, video.duration * 1000 + 4000));
+    var playback = video.play();
+    if (playback && typeof playback.catch === 'function') {
+      playback.catch(function () {
+        toast('재생을 시작하지 못했습니다', 2400);
+        onEnded();
+      });
+    }
   }
 
   /* ------------------------------------------------------------ result sheet */
@@ -472,7 +484,13 @@
 
   /* --------------------------------------------------------------- shutter */
   function onShutter() {
-    if (state.recording) { stopRecording(); return; }
+    if (state.recording) {
+      if (state.recKind === 'export' && state.source && state.source.kind === 'video') {
+        state.source.el.pause();
+      }
+      stopRecording();
+      return;
+    }
     var source = state.source;
     if (!source) { return; }
     if (state.mode === 'photo') {
