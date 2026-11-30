@@ -353,7 +353,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 @media (max-width:1119px){
   .app{
     grid-template-columns:minmax(0,1fr) 288px;
-    grid-template-rows:var(--top) minmax(0,1fr) 152px;
+    grid-template-rows:var(--top) minmax(0,1fr) 158px;
     grid-template-areas:"top top" "stage panel" "strip strip";
   }
   .rail{display:none}
@@ -361,7 +361,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
   .panel-scroll{padding:16px 14px;gap:14px}
   .panel .tips{display:none}
   .preset{width:72px}
-  .preset .thumb{width:72px;height:88px}
+  .preset .thumb{width:72px;height:84px}
 }
 
 /* ------------------------------------------------------------------ mobile */
