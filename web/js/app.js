@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '63';
+  var VERSION = '64';
   // 1080 is the only size this client ever renders or exports. Anything larger
   // needs a paid, server-side render that does not exist yet, so no code path
   // here can produce a full resolution file before payment.
@@ -509,6 +509,9 @@
       try { await video.play(); } catch (e) {}
       state.stream = stream;
       state.facing = wanted;
+      state.isSample = false;
+      state.sampleLocked = false;
+      renderScenes();
       hideEmpty();
       setSource({ kind: 'camera', el: video, label: wanted === 'user' ? '전면 카메라' : '후면 카메라' });
       revokeSourceURL();
@@ -556,7 +559,9 @@
     if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
     var preview = imagePreviewCanvas(img);
     state.isSample = false;
+    state.sampleLocked = false;
     if (els.sampleCta) { els.sampleCta.hidden = true; }
+    renderScenes();
     setSource({ kind: 'image', el: preview, full: img, width: img.naturalWidth, height: img.naturalHeight, label: '불러온 사진' });
     reveal();
     updateSaveMeta();
@@ -573,6 +578,8 @@
       cleanPreviousSource();
       state.objectURL = url;
       if (previousURL && previousURL !== url) { URL.revokeObjectURL(previousURL); }
+      state.isSample = false;
+      renderScenes();
       setSource({ kind: 'video', el: video, label: '불러온 영상' });
       if (state.mode === 'photo') { video.pause(); if (video.duration > 0.15) { video.currentTime = 0.1; } }
       else { video.play().catch(function () { toast(T('toast.tapPlay')); }); }
