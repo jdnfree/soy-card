@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '61';
+  var VERSION = '62';
   // 1080 is the only size this client ever renders or exports. Anything larger
   // needs a paid, server-side render that does not exist yet, so no code path
   // here can produce a full resolution file before payment.
