@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '36';
+  var VERSION = '37';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -294,7 +294,10 @@
     var img = await ensureLut(id).catch(function () { return null; });
     if (!img || !renderer) { return; }
     renderer.useLut(id);
-    if (animate) { reveal(); } else { requestRender(); }
+    if (animate) {
+      reveal();
+      if (navigator.vibrate) { try { navigator.vibrate(6); } catch (e) {} }
+    } else { requestRender(); }
     saveState();
   }
 
@@ -327,11 +330,15 @@
       requestRender();
       if (t < 1) { splitAnim = requestAnimationFrame(step); return; }
       els.compareUI.classList.remove('sweeping');
+      els.compareUI.classList.add('fading');
       state.split = 0;
       renderer.setSplit(false, 0);
       state.compare = false;
-      els.compareUI.hidden = true;
       requestRender();
+      setTimeout(function () {
+        els.compareUI.hidden = true;
+        els.compareUI.classList.remove('fading');
+      }, 190);
     }
     splitAnim = requestAnimationFrame(step);
   }
