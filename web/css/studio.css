@@ -231,7 +231,8 @@ input[type=range]::-moz-range-track{height:4px;border-radius:999px;background:rg
 input[type=range]::-moz-range-progress{height:4px;border-radius:999px;background:var(--accent)}
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff}
 
-.cmp-ico{width:16px;height:16px;border-radius:4px;border:1px solid currentColor;position:relative}
+.cmp-ico{flex:0 0 16px;width:16px;height:16px;border-radius:4px;border:1px solid currentColor;position:relative;margin-right:2px}
+#cmpLabel{white-space:nowrap}
 .cmp-ico::after{content:"";position:absolute;top:-1px;bottom:-1px;left:50%;width:1px;background:currentColor}
 
 .save-card{
