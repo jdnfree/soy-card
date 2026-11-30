@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '33';
+  var VERSION = '34';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -676,7 +676,7 @@
     var img = state.loadedLut[state.activeId];
     if (!preset) { return; }
     if (!img) { toast(T('toast.loading'), 1600); return; }
-    if (s.kind === 'video' && s.el.readyState < 2) { toast('영상 프레임을 읽지 못했습니다', 2600); return; }
+    if (s.kind === 'video' && s.el.readyState < 2) { toast(T('toast.frameFail'), 2600); return; }
     if (els.saveTop.disabled) { return; }
     els.saveTop.disabled = true;
     var el = s.kind === 'image' ? (s.full || s.el) : s.el;
@@ -971,7 +971,7 @@
 
     els.compare.addEventListener('click', function () {
       setCompare(!state.compare);
-      if (state.compare) { els.cmpLabel.textContent = '전체 보기'; }
+      if (state.compare) { els.cmpLabel.textContent = T('panel.compareOff'); }
     });
 
     els.flip.addEventListener('click', function () {
@@ -981,7 +981,7 @@
 
     els.full.addEventListener('click', function () {
       var on = els.app.classList.toggle('theater');
-      els.full.setAttribute('aria-label', on ? '화면 복원' : '화면 크게');
+      els.full.setAttribute('aria-label', on ? (isEn() ? 'Restore' : '화면 복원') : (isEn() ? 'Full screen' : '화면 크게'));
       setTimeout(function () { requestRender(); }, 60);
     });
 
