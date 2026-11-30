@@ -1,22 +1,18 @@
 (function () {
   'use strict';
 
-  var VERSION = '39';
-  var FREE_MAX_SIDE = 1080;
-  var PRO_MAX_SIDE = 4096;
+  var VERSION = '60';
+  // 1080 is the only size this client ever renders or exports. Anything larger
+  // needs a paid, server-side render that does not exist yet, so no code path
+  // here can produce a full resolution file before payment.
+  var SHARE_MAX_SIDE = 1080;
   var MAX_RECORD_MS = 180000;
-  var MAX_PREVIEW_IMAGE = 1600;
-  var MAX_PREVIEW_CAMERA = 1440;
-  var LICENSES = ['STUDIO-DEMO'];
-  // One representative per category, so the first screen shows the whole
-  // tonal range instead of ten dark presets in a row.
-  var FEATURED = ['dark-moody-presets', 'vintage-film-presets', 'golden-presets', 'clean-presets',
-                  'dreamy-presets', 'candy-preset', 'forest-presets', 'selfie-presets', 'night-drive'];
-  var SAMPLE = 'samples/cafe-portrait.jpg';
-
-  window.__errors = [];
-  window.addEventListener('error', function (e) { window.__errors.push(String(e.message || 'error')); });
-  window.addEventListener('unhandledrejection', function (e) { window.__errors.push('rejection: ' + String(e.reason)); });
+  var MAX_PREVIEW_IMAGE = 1080;
+  var MAX_PREVIEW_CAMERA = 1080;
+  // First screen mixes the three master scenes (desk, car, person) so the
+  // studio reads as one product rather than a list of similar tints.
+  var FEATURED = ['dark-moody-presets', 'black-car', 'canon-g7x-presets', 'night-drive',
+                  'retro-film-presets', 'old-money', 'digicam-flash', 'natural-presets'];
 
   var $ = function (s) { return document.querySelector(s); };
   var T = function (k, v) { return window.I18N ? window.I18N.t(k, v) : k; };
@@ -52,7 +48,7 @@
     toast: $('#toast'), hint: $('#hint'),
     recBadge: $('#recBadge'), recTime: $('#recTime'),
     paywall: $('#paywall'), payClose: $('#payClose'), payMsg: $('#payMsg'),
-    keyInput: $('#keyInput'), keyApply: $('#keyApply'),
+    sceneChips: $('#sceneChips'),
     result: $('#result'), resultPreview: $('#resultPreview'), resultName: $('#resultName'),
     resultInfo: $('#resultInfo'), resultShare: $('#resultShare'), resultSave: $('#resultSave'),
     resultClose: $('#resultClose'),
@@ -81,9 +77,12 @@
     recording: false, recorder: null, chunks: [], recStart: 0, recTimer: null, recAutoStop: null, recKind: null,
     toastTimer: null,
     interacted: false,
-    lastTap: 0
+    lastTap: 0,
+    scenes: {},
+    sampleKey: null,
+    sampleLocked: false,
+    intensityDirty: false
   };
-  window.__studio = state;
 
   var renderer = null;
   var cameraBusy = false;
@@ -106,17 +105,6 @@
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function ease(t) { return 1 - Math.pow(1 - t, 3); }
 
-  window.__frames = 0;
-  window.__lastRenderMs = 0;
-
-  /* --------------------------------------------------------------- storage */
-  function readLicense() {
-    try { return LICENSES.indexOf((localStorage.getItem('moody.license') || '').trim().toUpperCase()) >= 0; }
-    catch (e) { return false; }
-  }
-  function saveLicense(key) {
-    try { localStorage.setItem('moody.license', key.trim().toUpperCase()); } catch (e) { /* private mode */ }
-  }
 
   /* ---------------------------------------------------------------- manifest */
   function loadImage(src) {
@@ -134,19 +122,56 @@
     var data = await res.json();
     state.cats = data.categories.filter(function (c) { return c.id !== 'all'; });
     state.presets = data.presets;
+    state.scenes = data.scenes || {};
     data.presets.forEach(function (p) { state.byId[p.id] = p; });
     els.railCount.textContent = String(data.presets.length);
   }
 
+  function sceneSrc(key) {
+    return (state.scenes && state.scenes[key]) || 'samples/portrait.webp';
+  }
+
+  function renderScenes() {
+    var host = els.sceneChips;
+    if (!host) { return; }
+    host.innerHTML = '';
+    var labels = { portrait: ['인물', 'Portrait'], car: ['자동차', 'Car'], desk: ['데스크', 'Desk'] };
+    Object.keys(state.scenes).forEach(function (k) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'scene-chip' + (state.sampleKey === k ? ' on' : '');
+      b.textContent = isEn() ? (labels[k] ? labels[k][1] : k) : (labels[k] ? labels[k][0] : k);
+      b.addEventListener('click', function () {
+        state.sampleLocked = true;
+        loadSample(k);
+      });
+      host.appendChild(b);
+    });
+    host.hidden = !state.isSample;
+  }
+
+  var atlasPromise = null;
+  function loadAtlas() {
+    if (!atlasPromise) { atlasPromise = loadImage('luts/presets.png?v=' + VERSION); }
+    return atlasPromise;
+  }
+
+  // All preview cubes live in one stacked atlas; each preset is one band of
+  // n*n x n pixels. Slicing locally keeps the network panel to a single file.
   function ensureLut(id) {
     if (state.loadedLut[id]) { return Promise.resolve(state.loadedLut[id]); }
     if (state.lutPromise[id]) { return state.lutPromise[id]; }
     var meta = state.byId[id];
     if (!meta) { return Promise.resolve(null); }
-    var p = loadImage(meta.atlas + '?v=' + VERSION).then(function (img) {
-      state.loadedLut[id] = img;
-      if (renderer) { renderer.addLut(id, img, 33); }
-      return img;
+    var p = loadAtlas().then(function (img) {
+      var n = meta.size || 17;
+      var c = document.createElement('canvas');
+      c.width = n * n; c.height = n;
+      var ctx = c.getContext('2d', { alpha: false });
+      ctx.drawImage(img, 0, (meta.band || 0) * n, n * n, n, 0, 0, n * n, n);
+      state.loadedLut[id] = c;
+      if (renderer) { renderer.addLut(id, c, n); }
+      return c;
     });
     state.lutPromise[id] = p;
     return p;
@@ -291,6 +316,12 @@
     els.presetCat.textContent = catLabel(p.cat);
     markPreset();
 
+    if (!state.intensityDirty) { setIntensity(p.strength || 80, false); }
+
+    if (state.isSample && !state.sampleLocked && p.scene && p.scene !== state.sampleKey) {
+      loadSample(p.scene, true);
+    }
+
     var img = await ensureLut(id).catch(function () { return null; });
     if (!img || !renderer) { return; }
     renderer.useLut(id);
@@ -391,13 +422,10 @@
     var isCamera = source.kind === 'camera';
     var mirror = isCamera && state.facing === 'user';
     renderer.setMirror(mirror);
-    var started = performance.now();
     renderer.render(source.el, {
       fit: isCamera ? 'cover' : 'contain',
       maxLongSide: isCamera ? MAX_PREVIEW_CAMERA : MAX_PREVIEW_IMAGE
     });
-    window.__lastRenderMs = Math.round((performance.now() - started) * 100) / 100;
-    window.__frames += 1;
   }
 
   function liveTick() { rafLive = requestAnimationFrame(liveTick); drawFrame(); }
@@ -557,18 +585,24 @@
     });
   }
 
-  async function loadSample() {
+  async function loadSample(key, quiet) {
+    key = key || state.sampleKey || 'portrait';
+    var src = sceneSrc(key);
     try {
       var img = new Image();
       img.decoding = 'async';
-      img.src = SAMPLE + '?v=' + VERSION;
+      img.src = src + '?v=' + VERSION;
       await img.decode();
       state.isSample = true;
+      state.sampleKey = key;
+      // Swap in one step: the old frame stays until the new texture is ready,
+      // so there is no blank frame between scenes.
       setSource({ kind: 'image', el: imagePreviewCanvas(img), full: img, width: img.naturalWidth, height: img.naturalHeight, label: '샘플 사진' });
       if (els.sampleCta) { els.sampleCta.hidden = false; }
       hideEmpty();
       updateSaveMeta();
-      setTimeout(reveal, 260);
+      renderScenes();
+      if (!quiet) { setTimeout(reveal, 220); } else { requestRender(); }
     } catch (e) {
       showEmpty(T('hero.title'), T('hero.body'), false);
     }
@@ -600,17 +634,19 @@
     var meta = T('panel.saveMeta');
     if (s && s.kind === 'image') {
       var long = Math.max(s.width, s.height);
-      var note = state.premium ? T('panel.noteOK') : (long > FREE_MAX_SIDE ? T('panel.noteFree', { max: PRO_MAX_SIDE }) : T('panel.noteOK'));
-      meta = s.width + '×' + s.height + ', ' + note;
+      var note = T('panel.noteOK');
+      meta = (long > SHARE_MAX_SIDE ? T('panel.noteFreeCap', { max: SHARE_MAX_SIDE }) : note);
+      if (long > SHARE_MAX_SIDE) { meta = s.width + '×' + s.height + ', ' + meta; }
+      else { meta = s.width + '×' + s.height + ', ' + note; }
     } else if (s && s.kind === 'video') {
-      meta = state.premium ? T('panel.noteOK') : T('panel.noteFree', { max: FREE_MAX_SIDE });
+      meta = T('panel.noteFree', { max: SHARE_MAX_SIDE });
     } else if (s && s.kind === 'camera') {
-      meta = state.premium ? T('panel.noteOK') : T('panel.saveMeta');
+      meta = T('panel.saveMeta');
     }
     if (isEn()) { meta = meta.replace('px까지', 'px'); }
     els.saveMeta.textContent = meta;
-    els.saveBadge.textContent = state.premium ? T('panel.pro') : T('panel.free');
-    els.saveBadge.classList.toggle('pro', state.premium);
+    els.saveBadge.textContent = T('panel.free');
+    els.saveBadge.classList.remove('pro');
   }
 
   /* --------------------------------------------------------------- recording */
@@ -679,6 +715,8 @@
   async function captureStill(maxSide) {
     var s = state.source;
     if (!s) { openCamera(state.facing); return; }
+    // Hard ceiling for this client. Nothing here can render above it.
+    maxSide = Math.min(maxSide || SHARE_MAX_SIDE, SHARE_MAX_SIDE);
     var preset = state.byId[state.activeId];
     var img = state.loadedLut[state.activeId];
     if (!preset) { return; }
@@ -688,7 +726,7 @@
     els.saveTop.disabled = true;
     var el = s.kind === 'image' ? (s.full || s.el) : s.el;
     try {
-      var result = await LutRenderer.renderStill(el, img, 33, state.intensity, maxSide);
+      var result = await LutRenderer.renderStill(el, img, preset.size || 17, state.intensity, maxSide);
       if (!result) { toast(T('toast.frameFail'), 2600); return; }
       var blob = await new Promise(function (res) { result.canvas.toBlob(res, 'image/jpeg', 0.95); });
       result.renderer.dispose();
@@ -713,29 +751,9 @@
   function song() { /* flash hook kept small */ }
 
   function exportFilteredVideo() {
-    var s = state.source;
-    if (!s || s.kind !== 'video') { return; }
-    if (!state.premium) { openPaywall('video'); return; }
-    if (state.recording) { stopRecording(); return; }
-    var v = s.el;
-    if (!v.duration || !isFinite(v.duration)) { toast(T('toast.duration'), 2400); return; }
-    v.pause(); v.loop = false;
-    try { v.currentTime = 0; } catch (e) {}
-    if (!startRecording('export')) { v.loop = true; return; }
-    toast(T('toast.exporting'), 2600);
-    var done = false;
-    var safety = null;
-    var onEnd = function () {
-      if (done) { return; }
-      done = true;
-      v.removeEventListener('ended', onEnd);
-      if (safety) { clearTimeout(safety); }
-      stopRecording();
-    };
-    v.addEventListener('ended', onEnd);
-    safety = setTimeout(onEnd, Math.min(300000, v.duration * 1000 + 4000));
-    var p = v.play();
-    if (p && p.catch) { p.catch(function () { onEnd(); }); }
+    // Paid feature. There is no payment yet, so the video export stays locked
+    // instead of producing a downloadable file from the free client.
+    openPaywall('video');
   }
 
   /* ----------------------------------------------------------------- result */
@@ -758,7 +776,7 @@
     var proBtn = document.getElementById('resultProBtn');
     if (proBox && proBtn) {
       var dim = sourceSize();
-      var showPro = !state.premium && dim && Math.max(dim.w, dim.h) > FREE_MAX_SIDE;
+      var showPro = dim && Math.max(dim.w, dim.h) > SHARE_MAX_SIDE;
       proBox.hidden = !showPro;
       proBtn.onclick = function () { els.result.hidden = true; els.resultPreview.innerHTML = ''; openPaywall('hd'); };
     }
@@ -796,26 +814,6 @@
   }
   function closePaywall() { els.paywall.hidden = true; state.pendingAction = null; }
 
-  function applyKey() {
-    var key = (els.keyInput.value || '').trim().toUpperCase();
-    if (LICENSES.indexOf(key) >= 0) {
-      state.premium = true;
-      saveLicense(key);
-      els.payMsg.textContent = T('pay.msgKeyOk');
-      els.payMsg.classList.add('ok');
-      updateSaveMeta();
-      toast(T('toast.unlocked'), 2400);
-      var action = state.pendingAction;
-      setTimeout(function () {
-        closePaywall();
-        if (action === 'video') { exportFilteredVideo(); }
-      }, 700);
-    } else {
-      els.payMsg.textContent = T('pay.msgKeyBad');
-      els.payMsg.classList.remove('ok');
-    }
-  }
-
   /* ---------------------------------------------------------------- actions */
   function sourceSize() {
     var s = state.source;
@@ -824,11 +822,6 @@
     if (s.kind === 'camera') { return { w: s.el.videoWidth || 1920, h: s.el.videoHeight || 1080 }; }
     if (s.kind === 'video') { return { w: s.el.videoWidth || 1280, h: s.el.videoHeight || 720 }; }
     return null;
-  }
-
-  function freeSize(w, h) {
-    var k = Math.min(1, FREE_MAX_SIDE / Math.max(w, h));
-    return { w: Math.round(w * k), h: Math.round(h * k) };
   }
 
   function openSaveSheet() {
@@ -842,20 +835,17 @@
     var dim = sourceSize();
     if (!dim) { return; }
     var maxEdge = Math.max(dim.w, dim.h);
-    if (maxEdge <= FREE_MAX_SIDE) {
-      // The free save is already the original: a paywall here would be a lie.
-      captureStill(FREE_MAX_SIDE);
+    if (maxEdge <= SHARE_MAX_SIDE) {
+      captureStill(SHARE_MAX_SIDE);
       return;
     }
-    var f = freeSize(dim.w, dim.h);
-    var ratioNum = (dim.w * dim.h) / Math.max(1, f.w * f.h);
-    var ratio = ratioNum.toFixed(1);
-    els.saveFreeMeta.textContent = f.w + ' × ' + f.h + ' JPEG';
-    els.saveProMeta.textContent = ratioNum >= 1.8
-      ? T('save.proMeta', { w: dim.w, h: dim.h, x: ratio })
-      : dim.w + ' × ' + dim.h + ' ' + (isEn() ? 'without recompression' : '재압축 없는 원본');
-    els.saveProBadge.textContent = state.premium ? T('save.badgeSave') : (isEn() ? 'From $2.99' : '3,900원부터');
-    els.saveProBadge.classList.toggle('pro', !state.premium);
+    // Above the share size the original is a paid path that is not wired yet,
+    // so the sheet explains the limit and the download stays at 1080.
+    var k = Math.min(1, SHARE_MAX_SIDE / maxEdge);
+    els.saveFreeMeta.textContent = Math.round(dim.w * k) + ' × ' + Math.round(dim.h * k) + ' JPEG';
+    els.saveProMeta.textContent = dim.w + ' × ' + dim.h + ' ' + (isEn() ? 'original pixels' : '원본 화소');
+    els.saveProBadge.textContent = isEn() ? 'Coming soon' : '준비 중';
+    els.saveProBadge.classList.add('pro');
     els.saveSheetTitle.textContent = T('save.title', { w: dim.w, h: dim.h });
     els.saveSheet.hidden = false;
   }
@@ -869,7 +859,7 @@
     if (!s) { openCamera(state.facing); return; }
     if (state.mode === 'video') { requestSaveHD(); return; }
     els.saveSheet.hidden = true;
-    captureStill(FREE_MAX_SIDE);
+    captureStill(SHARE_MAX_SIDE);
   }
 
   function onShutter() {
@@ -889,7 +879,7 @@
     }
     updateSaveMeta();
     els.cmpLabel.textContent = state.compare ? T('panel.compareOff') : T('panel.compare');
-    if (els.keyInput) { els.keyInput.placeholder = T('pay.key'); }
+    renderScenes();
     var note = document.querySelector('.rail-note');
     if (note) { note.textContent = isEn() ? 'reverse-engineered tones' : 'Edital 톤 역설계'; }
   }
@@ -966,6 +956,17 @@
     toast('마음에 들면 원본 화질로 저장하세요', 2400);
   }
 
+  function setIntensity(v, dirty) {
+    var n = clamp(Number(v) || 0, 0, 100);
+    state.intensity = n / 100;
+    if (dirty) { state.intensityDirty = true; }
+    els.intensity.value = String(Math.round(n));
+    els.intOut.textContent = String(Math.round(n));
+    els.intensity.style.setProperty('--fill', Math.round(n) + '%');
+    if (renderer) { renderer.setIntensity(state.intensity); }
+    requestRender();
+  }
+
   function bind() {
     if (els.btnLang) {
       els.btnLang.addEventListener('click', function () {
@@ -976,14 +977,9 @@
     }
 
     els.intensity.addEventListener('input', function () {
-      var v = Number(els.intensity.value);
-      state.intensity = v / 100;
-      if (renderer) { renderer.setIntensity(state.intensity); }
-      els.intOut.textContent = String(v);
-      els.intensity.style.setProperty('--fill', v + '%');
-      requestRender();
+      setIntensity(Number(els.intensity.value), true);
     });
-    els.intensity.style.setProperty('--fill', '100%');
+    els.intensity.style.setProperty('--fill', '80%');
 
     els.compare.addEventListener('click', function () {
       setCompare(!state.compare);
@@ -1007,11 +1003,10 @@
     els.saveTop.addEventListener('click', openSaveSheet);
     els.saveSheetClose.addEventListener('click', function () { els.saveSheet.hidden = true; });
     els.saveSheet.addEventListener('click', function (e) { if (e.target === els.saveSheet) { els.saveSheet.hidden = true; } });
-    els.saveFree.addEventListener('click', function () { els.saveSheet.hidden = true; captureStill(FREE_MAX_SIDE); });
+    els.saveFree.addEventListener('click', function () { els.saveSheet.hidden = true; captureStill(SHARE_MAX_SIDE); });
     els.saveOriginal.addEventListener('click', function () {
-      if (!state.premium) { els.saveSheet.hidden = true; openPaywall('hd'); return; }
       els.saveSheet.hidden = true;
-      captureStill(PRO_MAX_SIDE);
+      openPaywall('hd');
     });
     var panelSave = document.getElementById('panelSave');
     if (panelSave) { panelSave.addEventListener('click', openSaveSheet); }
@@ -1043,18 +1038,15 @@
 
     els.payClose.addEventListener('click', closePaywall);
     els.paywall.addEventListener('click', function (e) { if (e.target === els.paywall) { closePaywall(); } });
-    els.keyApply.addEventListener('click', applyKey);
-    els.keyInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { applyKey(); } });
     Array.prototype.forEach.call(document.querySelectorAll('.plan'), function (p) {
       p.addEventListener('click', function () {
-        els.payMsg.textContent = T('pay.msgPick');
+        els.payMsg.textContent = T('pay.msgSoon');
         els.payMsg.classList.remove('ok');
-        els.keyInput.focus();
       });
     });
     Array.prototype.forEach.call(document.querySelectorAll('.pay-link'), function (b) {
       b.addEventListener('click', function () {
-        els.payMsg.textContent = T('pay.msgMethod');
+        els.payMsg.textContent = T('pay.msgSoon');
         els.payMsg.classList.remove('ok');
       });
     });
@@ -1108,7 +1100,7 @@
       showEmpty(T('webgl.title'), T('webgl.body'), false);
       return;
     }
-    state.premium = readLicense();
+    state.premium = false;
     window.I18N.detect();
     window.I18N.apply();
     bind();
@@ -1133,9 +1125,10 @@
 
     var last = null;
     try { last = localStorage.getItem('moody.preset'); } catch (e) {}
-    await selectPreset(last && state.byId[last] ? last : 'dark-moody-presets', false);
+    var startId = (last && state.byId[last]) ? last : 'dark-moody-presets';
+    await selectPreset(startId, false);
     preloadCat('featured');
-    loadSample();
+    if (state.isSample) { renderScenes(); } else { loadSample(state.byId[startId].scene || 'portrait'); }
 
     // warm the next category in the background
     setTimeout(function () { preloadCat('dark'); }, 1200);

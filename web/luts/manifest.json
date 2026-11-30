@@ -1,16 +1,16 @@
 {
- "version": 3,
- "size": 33,
+ "version": 5,
+ "size": 17,
  "categories": [
-  {
-   "id": "all",
-   "label": "전체",
-   "label_en": "All"
-  },
   {
    "id": "dark",
    "label": "다크",
    "label_en": "Dark"
+  },
+  {
+   "id": "drive",
+   "label": "드라이브",
+   "label_en": "Drive"
   },
   {
    "id": "film",
@@ -18,471 +18,226 @@
    "label_en": "Film"
   },
   {
-   "id": "warm",
-   "label": "웜",
-   "label_en": "Warm"
-  },
-  {
    "id": "clean",
    "label": "클린",
    "label_en": "Clean"
-  },
-  {
-   "id": "soft",
-   "label": "소프트",
-   "label_en": "Soft"
-  },
-  {
-   "id": "color",
-   "label": "컬러",
-   "label_en": "Color"
-  },
-  {
-   "id": "nature",
-   "label": "네이처",
-   "label_en": "Nature"
-  },
-  {
-   "id": "food",
-   "label": "푸드",
-   "label_en": "Food"
-  },
-  {
-   "id": "car",
-   "label": "카",
-   "label_en": "Car"
   }
  ],
+ "scenes": {
+  "portrait": "samples/portrait.jpg",
+  "car": "samples/car.jpg",
+  "desk": "samples/desk.jpg"
+ },
  "presets": [
   {
    "id": "dark-moody-presets",
    "ko": "다크 무디",
    "en": "Dark Moody",
-   "note": "어두운 블랙 크러시, 블루·시안 감색, 스킨톤 보호",
+   "note": "어두운 블랙 크러시, 블루와 시안 감색, 피부톤 보호",
+   "en_note": "Deep black crush, muted blues and cyans, skin protected",
    "cat": "dark",
-   "atlas": "luts/dark-moody-presets.png",
-   "thumb": "thumbs/dark-moody-presets.jpg",
-   "en_note": "Deep black crush, muted blues, skin tones protected"
+   "scene": "desk",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 0,
+   "thumb": "thumbs/dark-moody-presets.webp",
+   "thumbFallback": "thumbs/dark-moody-presets.jpg"
   },
   {
    "id": "rich-black-presets",
    "ko": "리치 블랙",
    "en": "Rich Black",
-   "note": "더 깊은 대비, 블루·시안 무채색, 블랙 리프트 제거",
+   "note": "더 깊은 대비, 완전한 무채색, 블랙 리프트 제거",
+   "en_note": "Deeper contrast, fully neutral blacks, no lift",
    "cat": "dark",
-   "atlas": "luts/rich-black-presets.png",
-   "thumb": "thumbs/rich-black-presets.jpg",
-   "en_note": "Deeper contrast, fully neutral blues, blacks cleaned"
+   "scene": "desk",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 1,
+   "thumb": "thumbs/rich-black-presets.webp",
+   "thumbFallback": "thumbs/rich-black-presets.jpg"
   },
   {
    "id": "dark-coffee-preset-free",
-   "ko": "다크 커피",
-   "en": "Dark Coffee",
+   "ko": "다크 에스프레소",
+   "en": "Dark Espresso",
    "note": "에스프레소 브라운, 낮은 노출, 따뜻한 섀도우",
+   "en_note": "Espresso brown, low exposure, warm shadows",
    "cat": "dark",
-   "atlas": "luts/dark-coffee-preset-free.png",
-   "thumb": "thumbs/dark-coffee-preset-free.jpg",
-   "en_note": "Espresso brown, low exposure, warm shadows"
-  },
-  {
-   "id": "old-money",
-   "ko": "올드 머니",
-   "en": "Old Money",
-   "note": "묵직한 브라운과 올리브, 클래식한 저채도",
-   "cat": "dark",
-   "atlas": "luts/old-money.png",
-   "thumb": "thumbs/old-money.jpg",
-   "en_note": "Heavy browns and olive, classic low saturation"
-  },
-  {
-   "id": "midnight-presets",
-   "ko": "미드나잇",
-   "en": "Midnight",
-   "note": "한밤의 쿨톤, 보랏빛 하이라이트",
-   "cat": "dark",
-   "atlas": "luts/midnight-presets.png",
-   "thumb": "thumbs/midnight-presets.jpg",
-   "en_note": "Cool midnight blue with violet highlights"
-  },
-  {
-   "id": "night-life-presets",
-   "ko": "나이트 라이프",
-   "en": "Night Life",
-   "note": "네온 블루·퍼플, 야간 클럽 무드",
-   "cat": "dark",
-   "atlas": "luts/night-life-presets.png",
-   "thumb": "thumbs/night-life-presets.jpg",
-   "en_note": "Neon blue and purple club light"
-  },
-  {
-   "id": "night-flash-presets",
-   "ko": "나이트 플래시",
-   "en": "Night Flash",
-   "note": "플래시 같은 강한 하이라이트, 어두운 주변",
-   "cat": "dark",
-   "atlas": "luts/night-flash-presets.png",
-   "thumb": "thumbs/night-flash-presets.jpg",
-   "en_note": "Strong flash highlights against a dark room"
+   "scene": "desk",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 2,
+   "thumb": "thumbs/dark-coffee-preset-free.webp",
+   "thumbFallback": "thumbs/dark-coffee-preset-free.jpg"
   },
   {
    "id": "gym-presets",
-   "ko": "짐",
-   "en": "Gym",
-   "note": "고대비, 붉은 조명, 근육 음영 강조",
+   "ko": "아이언 다크",
+   "en": "Iron Dark",
+   "note": "고대비 무채색, 근육과 텍스처 강조",
+   "en_note": "High contrast neutrals, muscles and texture",
    "cat": "dark",
-   "atlas": "luts/gym-presets.png",
-   "thumb": "thumbs/gym-presets.jpg",
-   "en_note": "High contrast, red light, defined shadows"
+   "scene": "portrait",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 3,
+   "thumb": "thumbs/gym-presets.webp",
+   "thumbFallback": "thumbs/gym-presets.jpg"
   },
   {
-   "id": "it-girl-presets",
-   "ko": "시티 필름",
-   "en": "City Film",
-   "note": "도시적인 그린·그레이, 필름 그레인 톤",
-   "cat": "dark",
-   "atlas": "luts/it-girl-presets.png",
-   "thumb": "thumbs/it-girl-presets.jpg",
-   "en_note": "Urban green and grey film look"
+   "id": "black-car",
+   "ko": "블랙 카",
+   "en": "Black Car",
+   "note": "블랙을 더 묵직하게, 도시 야간 톤",
+   "en_note": "Heavier black paint, city night tone",
+   "cat": "drive",
+   "scene": "car",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 4,
+   "thumb": "thumbs/black-car.webp",
+   "thumbFallback": "thumbs/black-car.jpg"
   },
   {
-   "id": "seoul-soft-presets",
-   "ko": "서울 소프트",
-   "en": "Seoul Soft",
-   "note": "부드러운 중간톤, 은은한 웜 그레이",
-   "cat": "dark",
-   "atlas": "luts/seoul-soft-presets.png",
-   "thumb": "thumbs/seoul-soft-presets.jpg",
-   "en_note": "Soft midtones, quiet warm grey"
-  },
-  {
-   "id": "retro-film-presets",
-   "ko": "레트로 필름",
-   "en": "Retro Film",
-   "note": "빈티지 필름, 살짝 바랜 하이라이트",
-   "cat": "film",
-   "atlas": "luts/retro-film-presets.png",
-   "thumb": "thumbs/retro-film-presets.jpg",
-   "en_note": "Vintage film with faded highlights"
-  },
-  {
-   "id": "vintage-film-presets",
-   "ko": "빈티지 필름",
-   "en": "Vintage Film",
-   "note": "오래된 필름의 그린 틴트와 낮은 채도",
-   "cat": "film",
-   "atlas": "luts/vintage-film-presets.png",
-   "thumb": "thumbs/vintage-film-presets.jpg",
-   "en_note": "Old film green tint, low saturation"
-  },
-  {
-   "id": "summer-film-presets",
-   "ko": "썸머 필름",
-   "en": "Summer Film",
-   "note": "여름 필름, 청록 섀도우와 크림색 하이라이트",
-   "cat": "film",
-   "atlas": "luts/summer-film-presets.png",
-   "thumb": "thumbs/summer-film-presets.jpg",
-   "en_note": "Teal shadows, cream highlights"
-  },
-  {
-   "id": "photobooth-presets",
-   "ko": "타임리스",
-   "en": "Timeless",
-   "note": "부스 사진 같은 플랫한 대비, 크림 톤",
-   "cat": "film",
-   "atlas": "luts/photobooth-presets.png",
-   "thumb": "thumbs/photobooth-presets.jpg",
-   "en_note": "Flat photo booth contrast, cream tone"
-  },
-  {
-   "id": "digicam-flash",
-   "ko": "디지캠 플래시",
-   "en": "Digicam Flash",
-   "note": "2000년대 디지캠, 강한 대비와 플래시",
-   "cat": "film",
-   "atlas": "luts/digicam-flash.png",
-   "thumb": "thumbs/digicam-flash.jpg",
-   "en_note": "2000s digicam flash, punchy contrast"
-  },
-  {
-   "id": "canon-g7x-presets",
-   "ko": "캐논 G7X",
-   "en": "Canon G7X",
-   "note": "컴팩트 카메라 감성, 부드러운 하이라이트",
-   "cat": "film",
-   "atlas": "luts/canon-g7x-presets.png",
-   "thumb": "thumbs/canon-g7x-presets.jpg",
-   "en_note": "Compact camera feel, soft highlights"
-  },
-  {
-   "id": "golden-presets",
-   "ko": "골든",
-   "en": "Golden",
-   "note": "황금빛 노을, 따뜻한 하이라이트",
-   "cat": "warm",
-   "atlas": "luts/golden-presets.png",
-   "thumb": "thumbs/golden-presets.jpg",
-   "en_note": "Golden hour amber, warm highlights"
-  },
-  {
-   "id": "autumn-preset",
-   "ko": "오텀",
-   "en": "Autumn",
-   "note": "가을 낙엽의 오렌지 브라운",
-   "cat": "warm",
-   "atlas": "luts/autumn-preset.png",
-   "thumb": "thumbs/autumn-preset.jpg",
-   "en_note": "Autumn leaves, orange brown"
-  },
-  {
-   "id": "sunset-presets",
-   "ko": "선셋",
-   "en": "Sunset",
-   "note": "주황·분홍 노을, 강한 웜",
-   "cat": "warm",
-   "atlas": "luts/sunset-presets.png",
-   "thumb": "thumbs/sunset-presets.jpg",
-   "en_note": "Orange and pink sunset"
-  },
-  {
-   "id": "peachy-presets",
-   "ko": "피치",
-   "en": "Peachy",
-   "note": "복숭아빛 피부, 부드러운 웜",
-   "cat": "warm",
-   "atlas": "luts/peachy-presets.png",
-   "thumb": "thumbs/peachy-presets.jpg",
-   "en_note": "Peach skin, soft warmth"
-  },
-  {
-   "id": "christmas-preset",
-   "ko": "크리스마스",
-   "en": "Christmas",
-   "note": "붉은 조명과 따뜻한 실내",
-   "cat": "warm",
-   "atlas": "luts/christmas-preset.png",
-   "thumb": "thumbs/christmas-preset.jpg",
-   "en_note": "Red lights and a warm room"
-  },
-  {
-   "id": "warm-christmas-preset",
-   "ko": "웜 크리스마스",
-   "en": "Warm Christmas",
-   "note": "실내 전구빛, 진한 앰버",
-   "cat": "warm",
-   "atlas": "luts/warm-christmas-preset.png",
-   "thumb": "thumbs/warm-christmas-preset.jpg",
-   "en_note": "Indoor bulbs, deep amber"
-  },
-  {
-   "id": "bright-airy-presets",
-   "ko": "브라이트 에어리",
-   "en": "Bright & Airy",
-   "note": "밝고 가벼운 화이트, 낮은 대비",
-   "cat": "clean",
-   "atlas": "luts/bright-airy-presets.png",
-   "thumb": "thumbs/bright-airy-presets.jpg",
-   "en_note": "Bright airy whites, low contrast"
-  },
-  {
-   "id": "clean-presets",
-   "ko": "클린",
-   "en": "Clean",
-   "note": "정돈된 화이트와 뉴트럴",
-   "cat": "clean",
-   "atlas": "luts/clean-presets.png",
-   "thumb": "thumbs/clean-presets.jpg",
-   "en_note": "Clean whites and neutrals"
-  },
-  {
-   "id": "natural-presets",
-   "ko": "내추럴",
-   "en": "Natural",
-   "note": "자연스러운 피부와 색",
-   "cat": "clean",
-   "atlas": "luts/natural-presets.png",
-   "thumb": "thumbs/natural-presets.jpg",
-   "en_note": "Natural skin and color"
-  },
-  {
-   "id": "creamy-presets",
-   "ko": "크리미",
-   "en": "Creamy",
-   "note": "크림색 하이라이트, 부드러운 톤",
-   "cat": "clean",
-   "atlas": "luts/creamy-presets.png",
-   "thumb": "thumbs/creamy-presets.jpg",
-   "en_note": "Creamy highlights, soft tone"
-  },
-  {
-   "id": "dreamy-presets",
-   "ko": "드리미",
-   "en": "Dreamy",
-   "note": "몽환적인 소프트 포커스 톤",
-   "cat": "soft",
-   "atlas": "luts/dreamy-presets.png",
-   "thumb": "thumbs/dreamy-presets.jpg",
-   "en_note": "Dreamy soft focus feel"
-  },
-  {
-   "id": "cottage-core-preset-free",
-   "ko": "코티지 코어",
-   "en": "Cottage Core",
-   "note": "들판과 우드톤, 필름 매트",
-   "cat": "soft",
-   "atlas": "luts/cottage-core-preset-free.png",
-   "thumb": "thumbs/cottage-core-preset-free.jpg",
-   "en_note": "Field and wood tones, matte film"
-  },
-  {
-   "id": "that-girl-presets",
-   "ko": "댓 걸",
-   "en": "That Girl",
-   "note": "내추럴 브라운, 따뜻한 필름",
-   "cat": "soft",
-   "atlas": "luts/that-girl-presets.png",
-   "thumb": "thumbs/that-girl-presets.jpg",
-   "en_note": "Natural browns, warm film"
-  },
-  {
-   "id": "magic-preset",
-   "ko": "매직",
-   "en": "Magic",
-   "note": "몽환적인 시네마틱, 낮은 채도",
-   "cat": "soft",
-   "atlas": "luts/magic-preset.png",
-   "thumb": "thumbs/magic-preset.jpg",
-   "en_note": "Cinematic muted dream"
-  },
-  {
-   "id": "spring-preset",
-   "ko": "스프링",
-   "en": "Spring",
-   "note": "연한 그린과 꽃잎 톤",
-   "cat": "soft",
-   "atlas": "luts/spring-preset.png",
-   "thumb": "thumbs/spring-preset.jpg",
-   "en_note": "Pale green and blossom"
-  },
-  {
-   "id": "candy-preset",
-   "ko": "캔디",
-   "en": "Candy",
-   "note": "핑크·퍼플 캔디 컬러",
-   "cat": "color",
-   "atlas": "luts/candy-preset.png",
-   "thumb": "thumbs/candy-preset.jpg",
-   "en_note": "Pink and purple candy color"
-  },
-  {
-   "id": "cherry-presets",
-   "ko": "체리",
-   "en": "Cherry",
-   "note": "붉은 체리 톤",
-   "cat": "color",
-   "atlas": "luts/cherry-presets.png",
-   "thumb": "thumbs/cherry-presets.jpg",
-   "en_note": "Cherry red tones"
-  },
-  {
-   "id": "matcha-preset",
-   "ko": "마차",
-   "en": "Matcha",
-   "note": "차분한 그린, 크림 하이라이트",
-   "cat": "color",
-   "atlas": "luts/matcha-preset.png",
-   "thumb": "thumbs/matcha-preset.jpg",
-   "en_note": "Calm green, cream highlights"
-  },
-  {
-   "id": "pastel-blue",
-   "ko": "파스텔 블루",
-   "en": "Pastel Blue",
-   "note": "연한 블루와 화이트",
-   "cat": "color",
-   "atlas": "luts/pastel-blue.png",
-   "thumb": "thumbs/pastel-blue.jpg",
-   "en_note": "Pale blue and white"
-  },
-  {
-   "id": "pastel-presets",
-   "ko": "파스텔",
-   "en": "Pastel",
-   "note": "파스텔 파스텔 톤",
-   "cat": "color",
-   "atlas": "luts/pastel-presets.png",
-   "thumb": "thumbs/pastel-presets.jpg",
-   "en_note": "Pastel wash"
+   "id": "night-drive",
+   "ko": "나이트 드라이브",
+   "en": "Night Drive",
+   "note": "어두운 차체와 실내, 따뜻한 가죽 하이라이트",
+   "en_note": "Dark body and cabin, warm leather highlights",
+   "cat": "drive",
+   "scene": "car",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 5,
+   "thumb": "thumbs/night-drive.webp",
+   "thumbFallback": "thumbs/night-drive.jpg"
   },
   {
    "id": "forest-presets",
    "ko": "포레스트",
    "en": "Forest",
    "note": "짙은 숲 그린, 낮은 노출",
-   "cat": "nature",
-   "atlas": "luts/forest-presets.png",
-   "thumb": "thumbs/forest-presets.jpg",
-   "en_note": "Deep forest green, low exposure"
+   "en_note": "Deep forest green, low exposure",
+   "cat": "drive",
+   "scene": "car",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 6,
+   "thumb": "thumbs/forest-presets.webp",
+   "thumbFallback": "thumbs/forest-presets.jpg"
   },
   {
-   "id": "nature-presets",
-   "ko": "네이처",
-   "en": "Nature",
-   "note": "자연 채도, 그린 강조",
-   "cat": "nature",
-   "atlas": "luts/nature-presets.png",
-   "thumb": "thumbs/nature-presets.jpg",
-   "en_note": "Natural saturation, green push"
+   "id": "retro-film-presets",
+   "ko": "레트로 필름",
+   "en": "Retro Film",
+   "note": "클래식 필름, 살짝 바랜 하이라이트",
+   "en_note": "Classic film, gently faded highlights",
+   "cat": "film",
+   "scene": "portrait",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 7,
+   "thumb": "thumbs/retro-film-presets.webp",
+   "thumbFallback": "thumbs/retro-film-presets.jpg"
   },
   {
-   "id": "beach-girl-preset-free",
-   "ko": "비치 걸",
-   "en": "Beach Girl",
-   "note": "바다의 청록과 햇빛",
-   "cat": "nature",
-   "atlas": "luts/beach-girl-preset-free.png",
-   "thumb": "thumbs/beach-girl-preset-free.jpg",
-   "en_note": "Sea teal and sunlight"
+   "id": "it-girl-presets",
+   "ko": "시티 필름",
+   "en": "City Film",
+   "note": "도시적인 그린과 그레이, 필름 그레인 톤",
+   "en_note": "Urban green and gray, film grain tone",
+   "cat": "film",
+   "scene": "car",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 8,
+   "thumb": "thumbs/it-girl-presets.webp",
+   "thumbFallback": "thumbs/it-girl-presets.jpg"
   },
   {
-   "id": "tasty-food-presets",
-   "ko": "테이스티 푸드",
-   "en": "Tasty Food",
-   "note": "음식 색감 강조, 따뜻한 조명",
-   "cat": "food",
-   "atlas": "luts/tasty-food-presets.png",
-   "thumb": "thumbs/tasty-food-presets.jpg",
-   "en_note": "Food color boost, warm light"
+   "id": "digicam-flash",
+   "ko": "디지캠 플래시",
+   "en": "Digicam Flash",
+   "note": "2000년대 디지캠, 강한 대비와 플래시",
+   "en_note": "2000s digicam, hard contrast and flash",
+   "cat": "film",
+   "scene": "portrait",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 9,
+   "thumb": "thumbs/digicam-flash.webp",
+   "thumbFallback": "thumbs/digicam-flash.jpg"
   },
   {
-   "id": "selfie-presets",
-   "ko": "셀피",
-   "en": "Selfie",
-   "note": "피부 보정 톤, 밝은 얼굴",
-   "cat": "food",
-   "atlas": "luts/selfie-presets.png",
-   "thumb": "thumbs/selfie-presets.jpg",
-   "en_note": "Bright face, smooth skin tone"
+   "id": "photobooth-presets",
+   "ko": "포토 부스",
+   "en": "Photo Booth",
+   "note": "부스 사진 같은 플랫한 대비, 크림 톤",
+   "en_note": "Flat booth contrast, creamy tone",
+   "cat": "film",
+   "scene": "portrait",
+   "strength": 80,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 10,
+   "thumb": "thumbs/photobooth-presets.webp",
+   "thumbFallback": "thumbs/photobooth-presets.jpg"
   },
   {
-   "id": "night-drive",
-   "ko": "나이트 드라이브",
-   "en": "Night Drive",
-   "note": "어두운 차체와 실내, 따뜻한 커피·가죽 하이라이트",
-   "cat": "car",
-   "atlas": "luts/night-drive.png",
-   "thumb": "thumbs/night-drive.jpg",
-   "en_note": "Dark car body and cabin, warm coffee and leather highlights"
+   "id": "old-money",
+   "ko": "올드 머니",
+   "en": "Old Money",
+   "note": "묵직한 브라운과 올리브, 클래식한 저채도",
+   "en_note": "Heavy browns and olive, classic low saturation",
+   "cat": "clean",
+   "scene": "portrait",
+   "strength": 85,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 11,
+   "thumb": "thumbs/old-money.webp",
+   "thumbFallback": "thumbs/old-money.jpg"
   },
   {
-   "id": "black-car",
-   "ko": "블랙 카",
-   "en": "Black Car",
-   "note": "블랙을 더 묵직하게, 시티 나이트 톤",
-   "cat": "car",
-   "atlas": "luts/black-car.png",
-   "thumb": "thumbs/black-car.jpg",
-   "en_note": "Heavier black, city night"
+   "id": "canon-g7x-presets",
+   "ko": "캐논 G7X",
+   "en": "Canon G7X",
+   "note": "컴팩트 카메라 감성, 부드러운 하이라이트",
+   "en_note": "Compact camera feel, soft highlights",
+   "cat": "clean",
+   "scene": "portrait",
+   "strength": 85,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 12,
+   "thumb": "thumbs/canon-g7x-presets.webp",
+   "thumbFallback": "thumbs/canon-g7x-presets.jpg"
+  },
+  {
+   "id": "natural-presets",
+   "ko": "내추럴",
+   "en": "Natural",
+   "note": "자연스러운 피부와 색, 과장 없는 기본 보정",
+   "en_note": "Natural skin and colour, no exaggeration",
+   "cat": "clean",
+   "scene": "desk",
+   "strength": 85,
+   "size": 17,
+   "atlas": "luts/presets.png",
+   "band": 13,
+   "thumb": "thumbs/natural-presets.webp",
+   "thumbFallback": "thumbs/natural-presets.jpg"
   }
  ]
 }
