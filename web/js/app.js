@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '60';
+  var VERSION = '61';
   // 1080 is the only size this client ever renders or exports. Anything larger
   // needs a paid, server-side render that does not exist yet, so no code path
   // here can produce a full resolution file before payment.
@@ -166,9 +166,10 @@
     var p = loadAtlas().then(function (img) {
       var n = meta.size || 17;
       var c = document.createElement('canvas');
-      c.width = n * n; c.height = n;
+      c.width = n; c.height = n * n;
       var ctx = c.getContext('2d', { alpha: false });
-      ctx.drawImage(img, 0, (meta.band || 0) * n, n * n, n, 0, 0, n * n, n);
+      var band = meta.band || 0;
+      ctx.drawImage(img, band * n, 0, n, n * n, 0, 0, n, n * n);
       state.loadedLut[id] = c;
       if (renderer) { renderer.addLut(id, c, n); }
       return c;

@@ -3,3 +3,4 @@ ios/*.xcodeproj
 ios/build/
 shots/
 __pycache__/
+build/

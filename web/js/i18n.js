@@ -36,7 +36,7 @@
       'panel.saveMeta': '1080px 웹 공유용으로 저장',
       'panel.saveMetaImg': '{w}×{h}, {note}',
       'panel.noteFree': '영상은 결제 연결 후 저장',
-      'panel.noteFreeCap': '{max}px 웹 공유용으로 저장',
+      'panel.noteFreeCap': '웹 공유용 {max}px로 저장',
       'panel.noteOK': '원본 화질 저장 가능',
       'panel.tip': '<b>팁</b> 사진을 불러온 뒤 좌우로 밀면 필터가 어디까지 다른지 바로 보입니다.',
       'sheet.camera': '카메라',

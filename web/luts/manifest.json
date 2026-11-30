@@ -24,9 +24,9 @@
   }
  ],
  "scenes": {
-  "portrait": "samples/portrait.jpg",
-  "car": "samples/car.jpg",
-  "desk": "samples/desk.jpg"
+  "portrait": "samples/portrait.webp",
+  "car": "samples/car.webp",
+  "desk": "samples/desk.webp"
  },
  "presets": [
   {
