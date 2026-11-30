@@ -475,3 +475,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
   }
   .panel .btn.ghost{flex:0 0 auto}
 }
+
+@media (max-width:767px){
+  #cmpLabel{display:none}
+  .panel .btn.ghost{width:38px;padding:0;justify-content:center}
+}
