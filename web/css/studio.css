@@ -462,3 +462,16 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 
 .rail .rail-chips{flex:0 0 auto}
 .rail .preset-grid{flex:1 1 auto}
+
+/* save sheet: the paid option leads, the free one stays quiet */
+.save-option.primary-option{border-color:rgba(201,170,114,.55);background:linear-gradient(180deg,rgba(201,170,114,.10),rgba(201,170,114,.02))}
+.so-use{font-size:10.5px;color:var(--muted-2)}
+.panel-save{display:none}
+@media (max-width:767px){
+  .top-actions .btn.primary{display:none}
+  .panel-save{
+    display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+    height:38px;padding:0 16px;border-radius:10px;font-size:13px;font-weight:650;
+  }
+  .panel .btn.ghost{flex:0 0 auto}
+}

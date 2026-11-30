@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '37';
+  var VERSION = '38';
   var FREE_MAX_SIDE = 1080;
   var PRO_MAX_SIDE = 4096;
   var MAX_RECORD_MS = 180000;
@@ -841,11 +841,20 @@
     }
     var dim = sourceSize();
     if (!dim) { return; }
+    var maxEdge = Math.max(dim.w, dim.h);
+    if (maxEdge <= FREE_MAX_SIDE) {
+      // The free save is already the original: a paywall here would be a lie.
+      captureStill(FREE_MAX_SIDE);
+      return;
+    }
     var f = freeSize(dim.w, dim.h);
-    var ratio = ((dim.w * dim.h) / Math.max(1, f.w * f.h)).toFixed(1);
+    var ratioNum = (dim.w * dim.h) / Math.max(1, f.w * f.h);
+    var ratio = ratioNum.toFixed(1);
     els.saveFreeMeta.textContent = f.w + ' × ' + f.h + ' JPEG';
-    els.saveProMeta.textContent = T('save.proMeta', { w: dim.w, h: dim.h, x: ratio });
-    els.saveProBadge.textContent = state.premium ? T('save.badgeSave') : T('save.badgeLocked');
+    els.saveProMeta.textContent = ratioNum >= 1.8
+      ? T('save.proMeta', { w: dim.w, h: dim.h, x: ratio })
+      : dim.w + ' × ' + dim.h + ' ' + (isEn() ? 'without recompression' : '재압축 없는 원본');
+    els.saveProBadge.textContent = state.premium ? T('save.badgeSave') : (isEn() ? 'From $2.99' : '3,900원부터');
     els.saveProBadge.classList.toggle('pro', !state.premium);
     els.saveSheetTitle.textContent = T('save.title', { w: dim.w, h: dim.h });
     els.saveSheet.hidden = false;
@@ -1004,6 +1013,8 @@
       els.saveSheet.hidden = true;
       captureStill(PRO_MAX_SIDE);
     });
+    var panelSave = document.getElementById('panelSave');
+    if (panelSave) { panelSave.addEventListener('click', openSaveSheet); }
     els.saveHD.addEventListener('click', openSaveSheet);
     els.saveSD.addEventListener('click', requestSaveSD);
 
@@ -1120,7 +1131,9 @@
     state.cat = 'featured';
     renderPresets();
 
-    await selectPreset('dark-moody-presets', false);
+    var last = null;
+    try { last = localStorage.getItem('moody.preset'); } catch (e) {}
+    await selectPreset(last && state.byId[last] ? last : 'dark-moody-presets', false);
     preloadCat('featured');
     loadSample();
 
