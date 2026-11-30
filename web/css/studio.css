@@ -389,7 +389,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
   .presets{padding:0 12px;gap:8px}
   .preset{width:64px}
   .preset .thumb{width:64px;height:78px;border-radius:9px}
-  .preset .pname{font-size:10px}
+  .preset .pname{font-size:9.5px;letter-spacing:0}
 
   .panel{border-left:0;border-top:1px solid var(--line);background:rgba(9,10,11,.92)}
   .panel-scroll{
