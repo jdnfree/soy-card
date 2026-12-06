@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '64';
+  var VERSION = '65';
   // 1080 is the only size this client ever renders or exports. Anything larger
   // needs a paid, server-side render that does not exist yet, so no code path
   // here can produce a full resolution file before payment.
@@ -888,8 +888,6 @@
     updateSaveMeta();
     els.cmpLabel.textContent = state.compare ? T('panel.compareOff') : T('panel.compare');
     renderScenes();
-    var note = document.querySelector('.rail-note');
-    if (note) { note.textContent = isEn() ? 'reverse-engineered tones' : 'Edital 톤 역설계'; }
   }
 
   /* ------------------------------------------------------------------- wire */
