@@ -4,7 +4,7 @@
 
 - **웹 스튜디오**: https://jdnfree.github.io/soy-card/
 - 저장소: https://github.com/jdnfree/soy-card (`main` = 소스, `gh-pages` = `build/`의 미니파이 결과물만)
-- iOS 앱 소스는 `ios/`에 있고 이번 작업에서는 건드리지 않았습니다.
+- iOS 앱 소스는 `ios/`에 있습니다. 이번에는 프리셋 설명 문구 한 줄만 고쳤고 빌드는 하지 않았습니다.
 
 ## 정예 14종
 
